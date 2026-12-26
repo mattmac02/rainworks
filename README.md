@@ -22,6 +22,8 @@ Built atmosphere-first and peaceful: layered recorded rain, drips, stream and ge
 - Drag to orbit, scroll to zoom.
 - Click Begin to start (sound starts on that gesture; mute/volume in the HUD).
 - G or `?god=1` opens the god panel for testing weather, money and speed.
-- Progress saves via copyable save codes.
+- Progress saves via copyable save codes (v2, includes placements; R1 codes still load).
+- Build palette places collectors, storage bins and belt segments on terrace slots; rotate, move and sell placed pieces.
+- Master Test button opens an event panel to trigger weather, storm, dry spell/rainbow, overflow and other states for testing.
 
-BUILD R1. Asset and sound provenance in [SOURCES.md](SOURCES.md).
+BUILD R2. Asset and sound provenance in [SOURCES.md](SOURCES.md).
