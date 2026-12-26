@@ -21,6 +21,8 @@ Atmosphere round 2: slow nine-minute day cycle (dawn mist to night lamps), drift
 
 Upgrade-display round: every purchasable visibly appears or evolves in the scene, purchases pulse and toast what was added and where, shop cards preview the next addition, and the Test panel can step or grant all upgrades.
 
+Bigger factory: three unlockable terraces (Lower Dock, Upper Ridge, West Works) ring the core works with 38 new placement slots, exposure and haul differences, and belt routes that run the full way to the dock.
+
 ## Controls
 
 - Drag to orbit, scroll to zoom.
@@ -30,4 +32,4 @@ Upgrade-display round: every purchasable visibly appears or evolves in the scene
 - Build palette places collectors, storage bins and belt segments on terrace slots; rotate, move and sell placed pieces.
 - Master Test button opens an event panel to trigger weather, storm, dry spell/rainbow, overflow and other states for testing.
 
-BUILD R4. Asset and sound provenance in [SOURCES.md](SOURCES.md).
+BUILD R5. Asset and sound provenance in [SOURCES.md](SOURCES.md).

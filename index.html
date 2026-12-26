@@ -59,6 +59,10 @@ body.building #palette{display:block}
 #palette button:disabled{opacity:.45;cursor:default}
 #palette .pcost{float:right;color:#ffd9a0;font-size:12px;font-family:system-ui,sans-serif}
 #buildHint{font-size:12px;line-height:1.45;color:#cfe0d8;font-style:italic;margin-top:4px;min-height:34px}
+#palette h3.terr{margin-top:10px}
+#palette button.terrBtn{font-size:12.5px}
+#palette button.terrBtn .treq{display:block;font-size:11px;color:#b9cec0;font-family:system-ui,sans-serif;margin-top:2px}
+#palette button.terrBtn.open{border-color:rgba(159,208,168,.55);color:#cfe8d2}
 #palette .prow{display:flex;gap:6px}#palette .prow button{flex:1;text-align:center}
 #fps{position:fixed;left:12px;bottom:12px;z-index:5;font-family:monospace;font-size:11px;color:#9fb8aa;display:none}
 @media(max-width:760px){
@@ -96,7 +100,7 @@ body.building #palette{display:block}
   <button class="tbtn" id="resetBtn">Reset</button>
   <button class="tbtn" id="creditsBtn">Credits</button>
   <button class="tbtn" id="testBtn" title="Trigger test events">Test</button>
-  <span id="build">BUILD R4</span>
+  <span id="build">BUILD R5</span>
  </div>
 </div>
 <div class="hud panel" id="toast"></div>
@@ -107,6 +111,8 @@ body.building #palette{display:block}
  <button data-tool="belt">Belt segment <span class="pcost"></span></button>
  <div class="prow"><button data-tool="move">Move</button><button data-tool="sell">Sell</button></div>
  <div class="prow"><button id="rotateBtn">Rotate (R)</button><button id="doneBuildBtn">Done</button></div>
+ <h3 class="terr">Open new terraces</h3>
+ <div id="terraceBox"></div>
  <div id="buildHint">Pick a piece, then click a glowing slot.</div>
 </div>
 <div class="hud panel" id="shop"></div>
@@ -115,7 +121,7 @@ body.building #palette{display:block}
 <div id="fps"></div>
 <div id="start"><div id="startCard">
  <h1>RAINWORKS</h1><div class="sub">a quiet rain factory on a mossy hillside</div>
- <p>Rain falls. Your funnels catch it, the filter cleans it, barrels ride the belt to the dock and sell. Spend the money on more collectors, bigger reservoirs, a better filter and a faster line. Watch the forecast: a full reservoir in a downpour is rain wasted. Press Build to place your own collectors, storage bins and belt segments on the terraces. Every upgrade appears on the hillside the moment you buy it, and each shop card says what the next one will add. The day turns slowly from dawn mist to night lamps, and the seasons drift by; the Test panel can jump to any hour or season, or step through every upgrade stage.</p>
+ <p>Rain falls. Your funnels catch it, the filter cleans it, barrels ride the belt to the dock and sell. Spend the money on more collectors, bigger reservoirs, a better filter and a faster line. Watch the forecast: a full reservoir in a downpour is rain wasted. Press Build to place your own collectors, storage bins and belt segments on the terraces. As the town reservoir fills, three more terraces can be opened: the lower dock bench, the high ridge and the west works, each with its own slots, lamps and drainage. Every upgrade appears on the hillside the moment you buy it, and each shop card says what the next one will add. The day turns slowly from dawn mist to night lamps, and the seasons drift by; the Test panel can jump to any hour or season, or step through every upgrade stage.</p>
  <button id="beginBtn">Begin</button>
  <div class="fine">Drag to look around · scroll or pinch to zoom · B builds · sound starts when you begin</div>
 </div></div>
@@ -138,6 +144,31 @@ function fbm(x,y,oct){var s=0,a=.5,f=1;for(var i=0;i<oct;i++){s+=a*vnoise(x*f,y*
 // domain-warped ridged noise
 function ridged(x,y){var wx=fbm(x*.06+5.2,y*.06+1.3,2)*14,wy=fbm(x*.06+9.1,y*.06+7.7,2)*14;
  var n=fbm((x+wx)*.045,(y+wy)*.045,3);return Math.pow(1-Math.abs(n*2-1),2);}
+// ---------- R5 terraces: three new benches around the core works ----------
+// Rects sit wholly outside the original slot grid, so every R1-R4 placement
+// keeps its exact slot, height and save id. Decks are engineered platforms
+// (retaining walls, stairs, drainage) over terrain flattened just below them.
+var TERRACES=[
+ {id:'lower',name:'Lower Dock Terrace',short:'lower dock terrace',cost:100,needL:200,
+  x0:-2,x1:14.5,z0:14.2,z1:20.2,y:.72,exposure:.92,costMult:.85,binL:80,beltBonus:.22,
+  anchor:[8.6,10.8],access:[1.5,14.2],face:'north',
+  blurb:'Cheap to build on, big bins, belts run straight to the dock.'},
+ {id:'upper',name:'Upper Ridge Terrace',short:'upper ridge terrace',cost:260,needL:700,
+  x0:-13.5,x1:13.5,z0:-21.2,z1:-14.6,y:2.65,exposure:1.42,costMult:1.15,binL:60,beltBonus:.10,
+  anchor:[0,-9.5],access:[7.5,-14.6],face:'south',
+  blurb:'High and open: collectors catch 142% up here. Hauling pieces up costs more.'},
+ {id:'west',name:'West Works Terrace',short:'west works terrace',cost:520,needL:1300,
+  x0:-24.2,x1:-16.2,z0:-8.5,z1:7.5,y:1.75,exposure:1.18,costMult:1,binL:70,beltBonus:.16,
+  anchor:[-11.5,-3.6],access:[-16.2,3],face:'east',
+  blurb:'A whole second works along the west slope. Good exposure, roomy bins.'}
+];
+function terraceById(id){for(var i=0;i<TERRACES.length;i++)if(TERRACES[i].id===id)return TERRACES[i];return null;}
+function terraceAt(x,z,pad){
+ pad=pad||0;
+ for(var i=0;i<TERRACES.length;i++){var t=TERRACES[i];
+  if(x>=t.x0-pad&&x<=t.x1+pad&&z>=t.z0-pad&&z<=t.z1+pad)return t;}
+ return null;
+}
 function groundH(x,z){
  var d=Math.sqrt(x*x*.7+z*z);
  var h=ridged(x,z)*7-2.2;
@@ -147,6 +178,13 @@ function groundH(x,z){
  var flat=smooth(26,13,d);            // terraced plot
  var terrace=Math.round((h+2)/1.6)*1.6-2;
  h=lerp(h,terrace*.25,flat*.92);
+ // R5 benches: flatten the hillside just under each deck slab
+ for(var i=0;i<TERRACES.length;i++){var t=TERRACES[i];
+  var fx=smooth(t.x0-2.4,t.x0+.3,x)*smooth(t.x1+2.4,t.x1-.3,x);
+  var fz=smooth(t.z0-2.4,t.z0+.3,z)*smooth(t.z1+2.4,t.z1-.3,z);
+  var f=fx*fz;
+  if(f>0)h=lerp(h,t.y-.42,f*.96);
+ }
  return h;
 }
 // ---------- game state ----------
@@ -162,13 +200,23 @@ var GRADE_WATER=[{deep:0x2a3a26,shallow:0x6a7a4a},{deep:0x1c4a4a,shallow:0x4d9a8
  {deep:0x14425e,shallow:0x3fa8c9},{deep:0x0e3a6e,shallow:0x63c8f0}];
 var S=null;
 function freshState(){return{money:20,stored:42,wasted:0,soldL:0,earned:0,barrels:0,
- collectors:1,reservoirs:1,filter:0,bottler:1,belt:1,placed:[],
+ collectors:1,reservoirs:1,filter:0,bottler:1,belt:1,placed:[],terraces:[],
  weather:'steady',nextWeather:'downpour',weatherT:34,speed:1,started:false,won:false};}
 S=freshState();
-function capacity(){return 120*Math.pow(1.85,S.reservoirs-1)*(1+Math.max(0,S.reservoirs-4)*.35)+placedBinCount()*60;}
+function capacity(){return 120*Math.pow(1.85,S.reservoirs-1)*(1+Math.max(0,S.reservoirs-4)*.35)+placedBinCapacity();}
 function collectRate(){return WEATHERS[S.weather].rate*(1.1*S.collectors)*(1+Math.max(0,S.collectors-4)*.12)+placedCollectorRate();}
 function bottleTime(){return Math.max(1.1,5.2*Math.pow(.78,S.bottler-1));}
-function beltSpeed(){return 1.15*Math.pow(1.32,S.belt-1)*(1+placedBeltCount()*.14);}
+function beltSpeed(){
+ // a long route through far terraces runs the line faster, so a detour
+ // segment is a choice with a cost, not a 45-second barrel exile
+ var routeBoost=1+Math.min(.9,Math.max(0,(typeof cachedRouteLen==='number'?cachedRouteLen:8)-8)*.015);
+ return 1.15*Math.pow(1.32,S.belt-1)*(1+placedBeltBonus())*routeBoost;
+}
+function terraceUnlocked(id){return !id||(S.terraces||[]).indexOf(id)>=0;}
+function nextTerrace(){
+ for(var i=0;i<TERRACES.length;i++)if(!terraceUnlocked(TERRACES[i].id))return TERRACES[i];
+ return null;
+}
 function barrelPrice(){return Math.round(GRADES[S.filter].price*WEATHERS[S.weather].price);}
 var SHOP=[
  {id:'collectors',name:'Collector funnel',eff:'Catch more rain. Four funnels, then each evolves.',base:30,growth:1.75,max:12},
@@ -192,7 +240,7 @@ if(LOWPOWER){renderer.shadowMap.enabled=false;}
 var scene=new THREE.Scene();
 scene.fog=new THREE.FogExp2(0x8fa5ad,.009);
 var camera=new THREE.PerspectiveCamera(46,1,.1,420);
-var cam={az:.46,pol:1.13,dist:30,tx:.6,ty:1.1,tz:-.4,drift:true};
+var cam={az:.46,pol:1.13,dist:38,tx:-1.2,ty:1.2,tz:-1,drift:true};
 function applyCam(){
  var sp=Math.sin(cam.pol);
  camera.position.set(cam.tx+cam.dist*sp*Math.sin(cam.az),cam.ty+cam.dist*Math.cos(cam.pol),cam.tz+cam.dist*sp*Math.cos(cam.az));
@@ -209,8 +257,8 @@ var hemi=new THREE.HemisphereLight(0xbdd2dd,0x33473a,.85);scene.add(hemi);
 var sun=new THREE.DirectionalLight(0xffc9a0,2.0);
 sun.position.set(-38,30,-18);sun.castShadow=true;
 sun.shadow.mapSize.set(1536,1536);
-sun.shadow.camera.left=-30;sun.shadow.camera.right=30;sun.shadow.camera.top=30;sun.shadow.camera.bottom=-30;
-sun.shadow.camera.far=120;sun.shadow.bias=-0.0006;scene.add(sun);
+sun.shadow.camera.left=-38;sun.shadow.camera.right=38;sun.shadow.camera.top=38;sun.shadow.camera.bottom=-38;
+sun.shadow.camera.far=140;sun.shadow.bias=-0.0006;scene.add(sun);
 var cabinGlow=new THREE.PointLight(0xffb45e,55,26,1.9);cabinGlow.position.set(-8.5,3.4,-4.5);scene.add(cabinGlow);
 var dockGlow=new THREE.PointLight(0xffc98a,26,18,1.9);dockGlow.position.set(11,3.6,7.5);scene.add(dockGlow);
 // ---------- textures (Poly Haven CC0) ----------
@@ -407,6 +455,8 @@ function scatter(geo,mat,count,place){
  while(placed<count&&guard++<count*30){
   var x=(rnd()-.5)*150,z=(rnd()-.5)*130-8;
   var dPlot=Math.sqrt(x*x*.75+z*z);
+  if(terraceAt(x,z,1.2))continue;   // keep the R5 decks clear of wild scatter
+  if(z>12&&x>-15&&x<21)continue;    // keep the default camera corridor open
   if(!place(x,z,dPlot))continue;
   d.position.set(x,groundH(x,z)-.12,z);
   d.rotation.set((rnd()-.5)*.07,rnd()*Math.PI*2,(rnd()-.5)*.07);
@@ -687,6 +737,292 @@ function waterDisc(rx,rz,deep,shallow){
   transparent:true,opacity:.75,depthWrite:false,blending:THREE.AdditiveBlending});
  scene.add(new THREE.Points(g2,stringGlowMat));
 })();
+// ---------- R5 terrace benches: retaining walls, stairs, lamps, drainage ----------
+// Each bench is built once: an always-visible stone/earth base, a locked
+// "uncleared" dressing (brush, rocks, survey stakes, dirt ramp) and an open
+// dressing (plank deck, stairs, lamps, manifold, fences). Unlocking sinks
+// the brush away and lights the lamps. Instancing keeps it to a handful of
+// draws per terrace; no new assets, existing CC0 PBR maps throughout.
+var terraceVisuals={},terraceAnims=[],terraceDetailMeshes=[];
+var drainageUniforms={uTime:{value:0},uRain:{value:.6}};
+(function buildTerraces(){
+ var earthMat=std({map:T.ground,normalMap:T.groundN,color:0x8a7a5c,roughness:.92});
+ var gravelMat=std({map:T.rock,normalMap:T.rockN,color:0x939c8a,roughness:.8});
+ var flagMat=new THREE.MeshStandardMaterial({color:0xd98a4a,emissive:0x7a3c14,emissiveIntensity:.35,roughness:.7,side:THREE.DoubleSide});
+ var drainMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:drainageUniforms,
+  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:[
+  'varying vec2 vUv;uniform float uTime;uniform float uRain;',
+  'void main(){float edge=smoothstep(0.,.3,vUv.y)*smoothstep(1.,.7,vUv.y);',
+  ' float flow=.5+.5*sin(vUv.x*90.-uTime*3.4+sin(vUv.y*9.)*1.6);',
+  ' vec3 col=mix(vec3(.14,.28,.32),vec3(.66,.80,.84),flow*.6);',
+  ' gl_FragColor=vec4(col,edge*(.3+.55*uRain));}'].join('\n')});
+ waterMats.push({uniforms:drainageUniforms});
+ var fernMat=regTint(new THREE.MeshStandardMaterial({map:foliageTexture('fern'),alphaTest:.3,
+  side:THREE.DoubleSide,roughness:.85,color:0x7d9470,envMapIntensity:.2}));
+ var unitBox=new THREE.BoxGeometry(1,1,1);
+ var unitCyl=new THREE.CylinderGeometry(.5,.5,1,12);
+ var unitTorus=new THREE.TorusGeometry(.5,.16,8,20);
+ function instancedBoxes(list,mat,detail){return instancedGeo(unitBox,list,mat,detail);}
+ function instancedGeo(geo,list,mat,detail){
+  var im=new THREE.InstancedMesh(geo,mat,Math.max(1,list.length));
+  var d=new THREE.Object3D(),c=new THREE.Color();
+  list.forEach(function(b,i){
+   d.position.set(b[0],b[1],b[2]);d.rotation.set(b[6]||0,b[7]||0,b[8]||0);
+   d.scale.set(b[3],b[4],b[5]);d.updateMatrix();im.setMatrixAt(i,d.matrix);
+   if(b[9]){c.setHex(b[9]);im.setColorAt(i,c);}
+  });
+  im.count=list.length;im.instanceMatrix.needsUpdate=true;
+  if(im.instanceColor)im.instanceColor.needsUpdate=true;
+  im.castShadow=true;im.receiveShadow=true;
+  if(detail)terraceDetailMeshes.push({mesh:im,full:list.length});
+  return im;
+ }
+ TERRACES.forEach(function(t){
+  var cx=(t.x0+t.x1)/2,cz=(t.z0+t.z1)/2,w=t.x1-t.x0,d=t.z1-t.z0;
+  var root=new THREE.Group();root.position.set(cx,t.y,cz);scene.add(root);
+  var bench=new THREE.Group(),locked=new THREE.Group(),open=new THREE.Group();
+  root.add(bench);root.add(locked);root.add(open);
+  var out=t.face==='south'?[0,1]:t.face==='north'?[0,-1]:[1,0];
+  var ax=t.access[0]-cx,az=t.access[1]-cz;
+  // earth slab + gravel wearing surface under the future deck
+  var slab=rbox(w,.55,d,earthMat,.06);slab.position.y=-.3;bench.add(slab);
+  var gravel=rbox(w-.3,.1,d-.3,gravelMat,.04);gravel.position.y=-.04;bench.add(gravel);
+  // retaining walls on all four sides, stone-block facing instanced
+  bench.add(instancedBoxes([
+   [0,-1.0,-d/2+.22,w,2.0,.5],[0,-1.0,d/2-.22,w,2.0,.5],
+   [-w/2+.22,-1.0,0,.5,2.0,d],[w/2-.22,-1.0,0,.5,2.0,d]],M.rock,false));
+  var blocks=[];
+  [[0,-d/2-.04,0,w],[0,d/2+.04,0,w],[-w/2-.04,0,Math.PI/2,d],[w/2+.04,0,Math.PI/2,d]]
+  .forEach(function(face){
+   var len=face[3];
+   for(var row=0;row<3;row++){
+    for(var s=-len/2+.5+(row%2)*.46;s<len/2-.3;s+=.92){
+     var bx=face[2]?face[0]:s,bz=face[2]?s:face[1];
+     var shade=[0x8d968a,0x7d877c,0x9aa294,0x87907e][Math.floor(hash2(s*3+row,t.y*7)*4)];
+     blocks.push([bx,-.52-row*.5,bz,.84,.44,.16,0,face[2],0,shade]);
+    }
+   }
+  });
+  bench.add(instancedBoxes(blocks,M.rock,true));
+  // timber cap beams along the wall tops
+  bench.add(instancedBoxes([
+   [0,.02,-d/2+.22,w+.15,.16,.34],[0,.02,d/2-.22,w+.15,.16,.34],
+   [-w/2+.22,.02,0,.34,.16,d+.15],[w/2-.22,.02,0,.34,.16,d+.15]],M.woodDark,false));
+  // drainage channel along the access edge + downspout to a runoff puddle
+  var chanLen=(t.face==='east'?d:w)-1.4;
+  var chanX=t.face==='east'?w/2-.55:0,chanZ=t.face==='south'?d/2-.55:(t.face==='north'?-d/2+.55:0);
+  var trough=rbox(t.face==='east'?.5:chanLen,.14,t.face==='east'?chanLen:.5,M.steelDark,.03);
+  trough.position.set(chanX,.02,chanZ);bench.add(trough);
+  var stripGeo=new THREE.PlaneGeometry(chanLen-.3,.34);stripGeo.rotateX(-Math.PI/2);
+  var strip=new THREE.Mesh(stripGeo,drainMat);
+  strip.position.set(chanX,.1,chanZ);strip.renderOrder=3;
+  if(t.face==='east')strip.rotation.y=Math.PI/2;
+  bench.add(strip);
+  var spoutX=t.face==='east'?w/2-.55:-w/2+1.1,spoutZ=t.face==='east'?d/2-1.1:chanZ;
+  bench.add(pipe([[spoutX,.06,spoutZ],
+   [spoutX+out[0]*.7,-.5,spoutZ+out[1]*.7],
+   [spoutX+out[0]*1.15,-t.y+.25,spoutZ+out[1]*1.15]],.07,M.copper));
+  var pud=waterDisc(1.5,1.1,0x102e38,0x356b74);
+  pud.position.set(spoutX+out[0]*1.7,-t.y+.18,spoutZ+out[1]*1.7);bench.add(pud);
+  // ---- locked dressing: brush, rocks, stakes, dirt ramp ----
+  var brushN=LOWPOWER?18:Math.min(48,Math.round(w*d/3.4));
+  var brush=new THREE.InstancedMesh(crossCards(1.6,1.15,3),fernMat,brushN);
+  var bd=new THREE.Object3D();
+  for(var bi=0;bi<brushN;bi++){
+   bd.position.set((hash2(bi*3.1,t.y)-.5)*(w-1.6),-.06,(hash2(bi*7.7,t.x0)-.5)*(d-1.6));
+   bd.rotation.set(0,hash2(bi,t.z0)*6.28,0);
+   var bs=.85+hash2(bi*1.3,t.y*2)*.9;bd.scale.set(bs,bs,bs);
+   bd.updateMatrix();brush.setMatrixAt(bi,bd.matrix);
+  }
+  brush.instanceMatrix.needsUpdate=true;brush.receiveShadow=true;locked.add(brush);
+  terraceDetailMeshes.push({mesh:brush,full:brushN});
+  var rockGeo=new THREE.IcosahedronGeometry(.5,1);
+  var rockN=LOWPOWER?10:22;
+  var rocks=new THREE.InstancedMesh(rockGeo,M.rock,rockN);
+  for(var ri=0;ri<rockN;ri++){
+   bd.position.set((hash2(ri*5.3,t.x1)-.5)*(w-1.4),.08,(hash2(ri*9.1,t.y)-.5)*(d-1.4));
+   bd.rotation.set(hash2(ri,1)*3,hash2(ri,2)*3,hash2(ri,3)*3);
+   var rs=.5+hash2(ri*2.2,t.z1)*1.15;bd.scale.set(rs,rs*.66,rs);
+   bd.updateMatrix();rocks.setMatrixAt(ri,bd.matrix);
+  }
+  rocks.instanceMatrix.needsUpdate=true;rocks.castShadow=true;rocks.receiveShadow=true;
+  locked.add(rocks);terraceDetailMeshes.push({mesh:rocks,full:rockN});
+  var stakes=[],flags=[];
+  for(var si=0;si<7;si++){
+   var sx=-w/2+1+si*(w-2)/6,sz=(si%2?d/2-1:-d/2+1);
+   if(t.face==='east'){sx=(si%2?w/2-1:-w/2+1);sz=-d/2+1+si*(d-2)/6;}
+   stakes.push([sx,.42,sz,.07,.95,.07,0,hash2(si,t.y)*.6,0]);
+   flags.push([sx+.24,.78,sz,.46,.27,.03,0,hash2(si,t.x0)*.9,0]);
+  }
+  locked.add(instancedBoxes(stakes,M.woodDark,false));
+  locked.add(instancedBoxes(flags,flagMat,false));
+  var rampLen=3.9,rampAng=Math.atan2(t.y+.25,rampLen);
+  var ramp=rbox(t.face==='east'?rampLen:2.4,.24,t.face==='east'?2.4:rampLen,earthMat,.05);
+  ramp.position.set(ax+out[0]*1.85,-t.y/2-.02,az+out[1]*1.85);
+  if(t.face==='south')ramp.rotation.x=rampAng;
+  else if(t.face==='north')ramp.rotation.x=-rampAng;
+  else ramp.rotation.z=-rampAng;
+  locked.add(ramp);
+  // ---- open dressing: plank deck, stairs, lamps, manifold, fences ----
+  var planks=[];
+  var plankStep=LOWPOWER?.95:.62;
+  for(var pz=-d/2+.55;pz<d/2-.3;pz+=plankStep){
+   for(var px=-w/2+1.5;px<w/2-.8;px+=3.05){
+    var pshade=[0xa88a68,0x9a7c5c,0xb29472,0x8f7454][Math.floor(hash2(px*2,pz*3+t.y)*4)];
+    planks.push([px,.045+(hash2(px,pz)-.5)*.015,pz,2.92,.09,plankStep-.07,0,0,0,pshade]);
+   }
+  }
+  open.add(instancedBoxes(planks,M.wood,true));
+  // stairs down from the access point, with handrail
+  var treads=[];
+  for(var ti=0;ti<8;ti++){
+   var off=.42+ti*.44,ty=-.16-ti*((t.y+.1)/8);
+   treads.push([ax+out[0]*off,ty,az+out[1]*off,
+    t.face==='east'?.5:2.3,.15,t.face==='east'?2.3:.5,0,0,0,0x8a6f50]);
+  }
+  open.add(instancedBoxes(treads,M.woodDark,false));
+  var stairPosts=[];
+  [-1.08,1.08].forEach(function(side){
+   var sideX=t.face==='east'?0:side,sideZ=t.face==='east'?side:0;
+   var railPts=[];
+   for(var rp=0;rp<=3;rp++){
+    var roff=.35+rp*1.05,ry=-rp*((t.y+.1)/3)+.95;
+    railPts.push([ax+out[0]*roff+sideX,ry,az+out[1]*roff+sideZ]);
+    if(rp<3)stairPosts.push([ax+out[0]*roff+sideX,ry-.48,az+out[1]*roff+sideZ,.1,1.0,.1]);
+   }
+   open.add(pipe(railPts,.04,M.copper));
+  });
+  open.add(instancedBoxes(stairPosts,M.woodDark,false));
+  // lamps at corners + access, one material per terrace so they light on unlock
+  var lampMat=new THREE.MeshStandardMaterial({color:0xffe0ae,emissive:0xffb45e,
+   emissiveIntensity:.08,roughness:.4});
+  var lampSpots=[[-w/2+.85,-d/2+.85],[w/2-.85,-d/2+.85],[-w/2+.85,d/2-.85],[w/2-.85,d/2-.85],
+   [ax+(t.face==='east'?-.7:1.5),az+(t.face==='east'?1.5:-out[1]*.7)]];
+  var glowPos=new Float32Array(lampSpots.length*3);
+  var lampPosts=[],lampGlobes=[],lampCaps=[];
+  lampSpots.forEach(function(lp,li){
+   lampPosts.push([lp[0],1.07,lp[1],.13,2.15,.13]);
+   lampGlobes.push([lp[0],2.3,lp[1],.3,.32,.3]);
+   lampCaps.push([lp[0],2.54,lp[1],.42,.17,.42]);
+   glowPos[li*3]=lp[0];glowPos[li*3+1]=2.3;glowPos[li*3+2]=lp[1];
+  });
+  open.add(instancedGeo(unitCyl,lampPosts,M.steelDark,false));
+  open.add(instancedGeo(unitCyl,lampGlobes,lampMat,false));
+  open.add(instancedGeo(unitCyl,lampCaps,M.copper,false));
+  var glowGeo=new THREE.BufferGeometry();
+  glowGeo.setAttribute('position',new THREE.BufferAttribute(glowPos,3));
+  var glowMat=new THREE.PointsMaterial({size:1.5,map:glowSprite(),color:0xffbe78,
+   transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending});
+  var glow=new THREE.Points(glowGeo,glowMat);glow.renderOrder=9;open.add(glow);
+  // copper manifold along the back edge with valves, tying the bench to the works
+  var manPts=[],manLen=(t.face==='east'?d:w)-2;
+  for(var mi=0;mi<=4;mi++){
+   var ms=-manLen/2+mi*manLen/4;
+   if(t.face==='east')manPts.push([-w/2+.62,.42,ms]);
+   else manPts.push([ms,.42,t.face==='south'?-d/2+.62:d/2-.62]);
+  }
+  open.add(pipe(manPts,.075,M.copper));
+  var valves=[],valvePosts=[];
+  for(var vi=1;vi<4;vi++){
+   var vp=manPts[vi];
+   valves.push([vp[0],vp[1]+.26,vp[2],.26,.26,.26]);
+   valvePosts.push([vp[0],vp[1],vp[2],.09,.5,.09]);
+  }
+  open.add(instancedGeo(unitTorus,valves,M.brass,false));
+  open.add(instancedBoxes(valvePosts,M.steelDark,false));
+  // fence posts + rails along the two long edges (gap at the access)
+  var posts=[];
+  var edgeLen=t.face==='east'?d:w;
+  [-1,1].forEach(function(es){
+   for(var fs=-edgeLen/2+.7;fs<edgeLen/2-.4;fs+=1.9){
+    var fx=t.face==='east'?es*(w/2-.35):fs;
+    var fz=t.face==='east'?fs:es*(d/2-.35);
+    if(Math.hypot(fx-ax,fz-az)<1.7)continue;
+    posts.push([fx,.48,fz,.09,.96,.09,0,0,0]);
+   }
+   var railLen=edgeLen-1.2;
+   posts.push([t.face==='east'?es*(w/2-.35):0,.9,t.face==='east'?0:es*(d/2-.35),
+    t.face==='east'?.06:railLen,.07,t.face==='east'?railLen:.06]);
+  });
+  open.add(instancedBoxes(posts,M.woodDark,false));
+  // spare crates + drums waiting in a corner
+  var cornerX=w/2-1.5,cornerZ=t.face==='south'?-d/2+1.4:d/2-1.4;
+  if(t.face==='east'){cornerX=-w/2+1.4;cornerZ=d/2-1.5;}
+  open.add(instancedBoxes([[0,0,.2],[.85,.15,.55],[.4,-.8,.35]].map(function(cp,ci){
+   return[cornerX+cp[0],.46,cornerZ+cp[1],.74,.74,.74,0,cp[2],0,
+    ci?0xb99f83:0x7d6650];}),M.wood,false));
+  var drums=[[-.95,.5],[-1.55,-.25]];
+  open.add(instancedGeo(unitCyl,drums.map(function(dp){
+   return[cornerX+dp[0],.53,cornerZ+dp[1],.72,.88,.72];}),M.tankPaint,false));
+  open.add(instancedGeo(unitTorus,drums.map(function(dp){
+   return[cornerX+dp[0],.78,cornerZ+dp[1],.74,.74,.74,Math.PI/2,0,0];}),M.brass,false));
+  // signpost at the foot of the access, readable from both sides
+  var signX=t.access[0]+out[0]*4.4+(t.face==='east'?0:1.9);
+  var signZ=t.access[1]+out[1]*4.4+(t.face==='east'?1.9:0);
+  var sign=new THREE.Group();
+  sign.position.set(signX,groundH(signX,signZ),signZ);
+  var signPost=cyl(.06,.08,1.9,M.woodDark,10);signPost.position.y=.95;sign.add(signPost);
+  var boardBack=rbox(2.7,1.2,.09,M.woodDark,.04);boardBack.position.y=1.95;sign.add(boardBack);
+  var signCanvas=document.createElement('canvas');signCanvas.width=512;signCanvas.height=228;
+  var signTex=new THREE.CanvasTexture(signCanvas);signTex.colorSpace=THREE.SRGBColorSpace;
+  var signMat=new THREE.MeshStandardMaterial({map:signTex,roughness:.75});
+  [0.06,-0.06].forEach(function(zo){
+   var face=new THREE.Mesh(new THREE.PlaneGeometry(2.56,1.08),signMat);
+   face.position.set(0,1.95,zo);if(zo<0)face.rotation.y=Math.PI;sign.add(face);});
+  if(t.face==='east')sign.rotation.y=Math.PI/2;
+  scene.add(sign);
+  function drawSign(unlocked){
+   var ctx=signCanvas.getContext('2d');
+   ctx.fillStyle=unlocked?'#2e4a3a':'#4a4034';ctx.fillRect(0,0,512,228);
+   ctx.strokeStyle=unlocked?'#c9a45b':'#8a7a5c';ctx.lineWidth=10;ctx.strokeRect(12,12,488,204);
+   ctx.fillStyle='#f0e6ce';ctx.textAlign='center';
+   ctx.font='52px Georgia,serif';
+   ctx.fillText(t.name.replace(' Terrace','').toUpperCase(),256,92);
+   ctx.font='italic 40px Georgia,serif';
+   ctx.fillStyle=unlocked?'#bfe3c4':'#e8cfa0';
+   ctx.fillText(unlocked?'open for building':t.needL+' L delivered · $'+t.cost,256,162);
+   signTex.needsUpdate=true;
+  }
+  terraceVisuals[t.id]={t:t,root:root,locked:locked,open:open,lampMat:lampMat,
+   glowMat:glowMat,drawSign:drawSign,cx:cx,cz:cz};
+ });
+})();
+function applyTerraceVisuals(){
+ TERRACES.forEach(function(t){
+  var v=terraceVisuals[t.id];if(!v)return;
+  var unlocked=terraceUnlocked(t.id);
+  var animating=terraceAnims.some(function(a){return a.id===t.id;});
+  if(!animating){
+   v.locked.visible=!unlocked;v.locked.position.y=0;v.locked.scale.y=1;
+   v.open.visible=unlocked;v.open.position.y=0;
+  }
+  v.drawSign(unlocked);
+ });
+ if(typeof updateSlotMarkers==='function')updateSlotMarkers();
+ renderer.shadowMap.needsUpdate=true;
+}
+function updateTerraceAnims(dt){
+ var lf=(typeof lampFactor==='number')?lampFactor:.8;
+ TERRACES.forEach(function(t){
+  var v=terraceVisuals[t.id];if(!v)return;
+  var unlocked=terraceUnlocked(t.id);
+  var target=unlocked?1.3+2.7*lf:.08;
+  v.lampMat.emissiveIntensity+=(target-v.lampMat.emissiveIntensity)*Math.min(1,dt*2.2);
+  v.glowMat.opacity=unlocked?.18+.62*lf:0;
+ });
+ for(var i=terraceAnims.length-1;i>=0;i--){
+  var a=terraceAnims[i],v=terraceVisuals[a.id];
+  a.t+=dt;var k=Math.min(1,a.t/1.6),e=1-Math.pow(1-k,3);
+  if(v){
+   v.locked.visible=k<1;
+   v.locked.position.y=-.85*e;v.locked.scale.y=1-.8*e;
+   v.open.visible=true;v.open.position.y=-.3*(1-e);
+  }
+  if(k>=1){terraceAnims.splice(i,1);applyTerraceVisuals();}
+ }
+}
+applyTerraceVisuals();
 // ---------- machines (rebuilt on upgrade; Melters pattern) ----------
 var dyn={collectors:new THREE.Group(),tanks:new THREE.Group(),filter:new THREE.Group(),bottler:new THREE.Group(),belt:new THREE.Group()};
 Object.keys(dyn).forEach(function(k){scene.add(dyn[k]);});
@@ -1091,7 +1427,7 @@ function updateDrips(){
  var pts=new THREE.Points(g,mat);pts.frustumCulled=false;pts.renderOrder=11;scene.add(pts);
  updateDrips();
 })();
-function rebuildAll(){buildCollectors();buildTanks();buildFilter();buildBottlerBelt();rebuildPlaced();refreshRoute();renderer.shadowMap.needsUpdate=true;}
+function rebuildAll(){buildCollectors();buildTanks();buildFilter();buildBottlerBelt();rebuildPlaced();refreshRoute();applyTerraceVisuals();renderer.shadowMap.needsUpdate=true;}
 rebuildAll();
 // ---------- R2 atmosphere: chimney smoke, rainbow, lightning ----------
 var smokeUniforms={uTime:{value:0},uCol:{value:new THREE.Color(0xc7c2b8)}};
@@ -1502,6 +1838,8 @@ function applyQualityExtras(){
  if(motePoints)motePoints.geometry.setDrawRange(0,quality<.7?170:380);
  if(fireflyPoints)fireflyPoints.geometry.setDrawRange(0,quality<.7?40:90);
  fogMeshes.forEach(function(m,i){if(!LOWPOWER)m.visible=quality<.7?i<4:true;});
+ terraceDetailMeshes.forEach(function(dm){
+  dm.mesh.count=quality<.7?Math.ceil(dm.full*.55):dm.full;});
 }
 var audioPhaseTimer=0,lastBirdFactor=-1,dayAcc=0;
 function updateDaySeason(dt){
@@ -1574,7 +1912,7 @@ function scatterTransforms(count,minD,maxD,sMin,sMax,yOff){
  while(out.length<count&&guard++<count*40){
   var a=rnd()*Math.PI*2,r=minD+rnd()*(maxD-minD);
   var x=Math.cos(a)*r*1.15,z=Math.sin(a)*r-4;
-  if(z>32)continue;
+  if(z>32||terraceAt(x,z,1.4)||(z>11&&x>-16&&x<22))continue;
   var dPlot=Math.sqrt(x*x*.75+z*z);if(dPlot<minD*.72)continue;
   out.push([x,groundH(x,z)+(yOff||-.08),z,rnd()*Math.PI*2,sMin+rnd()*(sMax-sMin),.88+rnd()*.3]);
  }
@@ -1634,20 +1972,44 @@ var KENNEY={conveyor:null,box:null};
 })();
 // ---------- R2 placement: terrace grid, ghost, move/sell ----------
 var PIECE_TYPES={
- collector:{name:'Collector',base:25,cap:10,blurb:'Catches rain where you put it. Higher, open slots catch more.'},
- bin:{name:'Storage bin',base:35,cap:8,blurb:'Adds 60 L of storage. Its lamp glows amber when storage is full.'},
- belt:{name:'Belt segment',base:20,cap:8,blurb:'Barrels route through it. More segments, more room on the line.'}
+ collector:{name:'Collector',base:25,cap:16,blurb:'Catches rain where you put it. Higher, open slots catch more.'},
+ bin:{name:'Storage bin',base:35,cap:12,blurb:'Adds storage (80 L on the lower dock bench, 70 L west, 60 L elsewhere). Its lamp glows amber when storage is full.'},
+ belt:{name:'Belt segment',base:20,cap:14,blurb:'Barrels route through it to the dock. More segments, more room on the line.'}
 };
+var PLACED_CAP=40;
 function placedList(){return S.placed||[];}
 function placedCount(type){return placedList().filter(function(p){return p.type===type;}).length;}
 function placedCountCap(list,type){return list.filter(function(p){return p.type===type;}).length;}
 function placedBinCount(){return placedCount('bin');}
 function placedBeltCount(){return placedCount('belt');}
+function slotTerrace(slot){return slot&&slot.terrace?terraceById(slot.terrace):null;}
+function placedBinCapacity(){
+ var sum=0;
+ placedList().forEach(function(p){
+  if(p.type!=='bin')return;
+  var t=slotTerrace(slotById(p.slot));
+  sum+=t?t.binL:60;
+ });
+ return sum;
+}
+function placedBeltBonus(){
+ var sum=0;
+ placedList().forEach(function(p){
+  if(p.type!=='belt')return;
+  var t=slotTerrace(slotById(p.slot));
+  sum+=t?t.beltBonus:.14;
+ });
+ return sum;
+}
 function placedCollectorRate(){
  var sum=0;placedList().forEach(function(p){if(p.type==='collector')sum+=p.exposure||1;});
  return WEATHERS[S.weather].rate*1.1*sum;
 }
-function pieceCost(type){return Math.round(PIECE_TYPES[type].base*Math.pow(1.28,placedCount(type)));}
+function pieceCost(type,slot){
+ var t=slotTerrace(slot);
+ var mult=t?t.costMult:1;
+ return Math.round(PIECE_TYPES[type].base*Math.pow(1.28,placedCount(type))*mult);
+}
 function distToSeg(px,pz,ax,az,bx,bz){
  var dx=bx-ax,dz=bz-az;var t=clamp(((px-ax)*dx+(pz-az)*dz)/(dx*dx+dz*dz),0,1);
  var cx=ax+dx*t,cz=az+dz*t;return Math.hypot(px-cx,pz-cz);
@@ -1666,9 +2028,24 @@ var SLOTS=[];
   if(distToSeg(x,z,BELT_A.x,BELT_A.z,BELT_B.x,BELT_B.z)<2.3)continue; // core belt
   var h=groundH(x,z);
   var exposure=clamp(.78+smooth(-2.5,5,h)*.5,0.78,1.28);
-  SLOTS.push({id:id++,x:x,z:z,h:h,exposure:Math.round(exposure*100)/100});
+  SLOTS.push({id:id++,x:x,z:z,h:h,exposure:Math.round(exposure*100)/100,terrace:null});
  }
+ // R5 slots appended after the original grid: old ids never move.
+ var R5_SLOTS={
+  lower:{xs:[0,3,6,9,12],zs:[15.7,18.7]},
+  upper:{xs:[-12,-9,-6,-3,0,3,6,9,12],zs:[-19.7,-16.7]},
+  west:{xs:[-22.2,-19.2],zs:[-6,-3,0,3,6]}
+ };
+ TERRACES.forEach(function(t){
+  var grid=R5_SLOTS[t.id];
+  grid.xs.forEach(function(x){grid.zs.forEach(function(z){
+   // slight per-slot exposure variation so position still matters on a bench
+   var exposure=t.exposure*(0.96+hash2(x*1.7,z*2.3)*.08);
+   SLOTS.push({id:id++,x:x,z:z,h:t.y,exposure:Math.round(exposure*100)/100,terrace:t.id});
+  });});
+ });
 })();
+function slotUnlocked(slot){return !slot||!slot.terrace||terraceUnlocked(slot.terrace);}
 function slotById(id){for(var i=0;i<SLOTS.length;i++)if(SLOTS[i].id===id)return SLOTS[i];return null;}
 function slotOccupant(slotId,exceptId){
  var found=null;placedList().forEach(function(p){
@@ -1763,8 +2140,26 @@ function rebuildPlaced(){
    dynWaterMats.push(mesh.userData.binWater.mat);}
   if(mesh.userData.rollers)mesh.userData.rollers.forEach(function(r){placedRollers.push(r);});
   dyn.placed.add(mesh);
+  // feed pipe from a new-terrace collector/bin back to the core works,
+  // following the ground so the water's path home is visible
+  var terr=slotTerrace(slot);
+  if(terr&&(p.type==='collector'||p.type==='bin')){
+   var ax=terr.anchor[0],az=terr.anchor[1];
+   var y0=slot.h+(p.type==='collector'?.65:.5),y1=groundH(ax,az)+.85;
+   var pts=[];
+   for(var pi=0;pi<=4;pi++){
+    var f=pi/4,px=lerp(slot.x,ax,f),pz=lerp(slot.z,az,f);
+    var deck=terraceAt(px,pz,0);
+    var py=Math.max(lerp(y0,y1,f),groundH(px,pz)+.38,deck?deck.y+.38:0);
+    if(pi===0)py=y0;if(pi===4)py=y1;
+    pts.push([px,py,pz]);
+   }
+   dyn.placed.add(pipe(pts,.055,M.copper));
+  }
  });
- updateSlotMarkers();if(typeof refreshRoute==='function')refreshRoute();renderer.shadowMap.needsUpdate=true;
+ updateSlotMarkers();if(typeof refreshRoute==='function')refreshRoute();
+ if(typeof updateRoutePreview==='function')updateRoutePreview();
+ renderer.shadowMap.needsUpdate=true;
 }
 // slot markers (one instanced draw, build mode only)
 var slotMarkers=null;
@@ -1784,26 +2179,90 @@ var slotMarkers=null;
 })();
 function updateSlotMarkers(){
  if(!slotMarkers)return;
- var free=new THREE.Color(0x9fd0a8),taken=new THREE.Color(0xd98a5b);
+ var free=new THREE.Color(0x9fd0a8),taken=new THREE.Color(0xd98a5b),
+     locked=new THREE.Color(0x8a6a4a),newFree=new THREE.Color(0xffd9a0);
  SLOTS.forEach(function(s,i){
-  slotMarkers.setColorAt(i,slotOccupant(s.id,-1)?taken:free);});
+  var col=slotOccupant(s.id,-1)?taken:(!slotUnlocked(s)?locked:(s.terrace?newFree:free));
+  slotMarkers.setColorAt(i,col);});
  if(slotMarkers.instanceColor)slotMarkers.instanceColor.needsUpdate=true;
 }
-// barrel route: bottler -> placed belt segments (in line order) -> dock
+// barrel route: bottler -> every placed belt segment -> dock. Segments can
+// sit on any terrace now, so order them by nearest-neighbour from the
+// bottler with a 2-opt tidy-up: the line always takes a sensible full route
+// through each segment, entering and leaving along its own direction.
 function routePoints(){
- var belts=placedList().filter(function(p){return p.type==='belt';});
- var ax=BELT_B.x-BELT_A.x,az=BELT_B.z-BELT_A.z;
- belts.sort(function(p,q){
-  var sp=slotById(p.slot),sq=slotById(q.slot);
-  return ((sp.x-BELT_A.x)*ax+(sp.z-BELT_A.z)*az)-((sq.x-BELT_A.x)*ax+(sq.z-BELT_A.z)*az);});
- var pts=[new THREE.Vector3(5.44,groundH(5.6,2.2)+1.02,2.39),
-  new THREE.Vector3(BELT_A.x,groundH(BELT_A.x,BELT_A.z)+1.02,BELT_A.z)];
- belts.forEach(function(p){var s=slotById(p.slot);
-  pts.push(new THREE.Vector3(s.x,s.h+1.02,s.z));});
- pts.push(new THREE.Vector3(BELT_B.x,groundH(BELT_B.x,BELT_B.z)+1.02,BELT_B.z));
+ var start=new THREE.Vector3(5.44,groundH(5.6,2.2)+1.02,2.39);
+ var core=new THREE.Vector3(BELT_A.x,groundH(BELT_A.x,BELT_A.z)+1.02,BELT_A.z);
+ var dock=new THREE.Vector3(BELT_B.x,groundH(BELT_B.x,BELT_B.z)+1.02,BELT_B.z);
+ var belts=placedList().filter(function(p){return p.type==='belt';})
+  .map(function(p){var s=slotById(p.slot);
+   return{piece:p,slot:s,center:new THREE.Vector3(s.x,s.h+1.02,s.z)};})
+  .filter(function(b){return b.slot;});
+ var ordered=[],remaining=belts.slice(),cursor=core;
+ while(remaining.length){
+  var bestI=0,bestD=Infinity;
+  remaining.forEach(function(b,i){
+   var d=cursor.distanceTo(b.center)+b.center.distanceTo(dock)*.12;
+   if(d<bestD){bestD=d;bestI=i;}
+  });
+  var next=remaining.splice(bestI,1)[0];
+  ordered.push(next);cursor=next.center;
+ }
+ // 2-opt: uncross any detours (cheap at this segment count)
+ function tourLen(list){
+  var L=core.distanceTo(list.length?list[0].center:dock);
+  for(var i=1;i<list.length;i++)L+=list[i-1].center.distanceTo(list[i].center);
+  if(list.length)L+=list[list.length-1].center.distanceTo(dock);
+  return L;
+ }
+ var improved=true,guard=0;
+ while(improved&&guard++<24){
+  improved=false;
+  for(var i=0;i<ordered.length-1&&!improved;i++){
+   for(var j=i+1;j<ordered.length;j++){
+    var cand=ordered.slice(0,i).concat(ordered.slice(i,j+1).reverse(),ordered.slice(j+1));
+    if(tourLen(cand)<tourLen(ordered)-.01){ordered=cand;improved=true;break;}
+   }
+  }
+ }
+ var pts=[start,core];
+ var prev=core;
+ ordered.forEach(function(b,idx){
+  var nextPt=idx<ordered.length-1?ordered[idx+1].center:dock;
+  // travel along the segment: enter at the end nearer the previous point
+  var dir=new THREE.Vector3(Math.sin(b.piece.rot||0),0,Math.cos(b.piece.rot||0));
+  var endA=b.center.clone().add(dir.clone().multiplyScalar(-1.25));
+  var endB=b.center.clone().add(dir.clone().multiplyScalar(1.25));
+  var flip=prev.distanceTo(endA)+endB.distanceTo(nextPt)>
+           prev.distanceTo(endB)+endA.distanceTo(nextPt);
+  pts.push(flip?endB:endA);pts.push(b.center.clone());pts.push(flip?endA:endB);
+  prev=pts[pts.length-1];
+ });
+ pts.push(dock);
  return pts;
 }
 function routeLength(pts){var L=0;for(var i=1;i<pts.length;i++)L+=pts[i].distanceTo(pts[i-1]);return L;}
+// glowing route preview, shown in build mode so a far-flung segment's
+// full path to the dock is obvious before you commit
+var routeLine=null;
+(function makeRoutePreview(){
+ var geo=new THREE.BufferGeometry();
+ geo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(3*64),3));
+ routeLine=new THREE.Line(geo,new THREE.LineDashedMaterial({color:0xffd9a0,
+  transparent:true,opacity:.75,dashSize:.55,gapSize:.35,depthWrite:false}));
+ routeLine.visible=false;routeLine.renderOrder=7;routeLine.frustumCulled=false;
+ scene.add(routeLine);
+})();
+function updateRoutePreview(){
+ if(!routeLine)return;
+ var pts=routePoints();
+ var pos=routeLine.geometry.attributes.position;
+ var n=Math.min(pts.length,64);
+ for(var i=0;i<n;i++)pos.setXYZ(i,pts[i].x,pts[i].y+.12,pts[i].z);
+ routeLine.geometry.setDrawRange(0,n);
+ pos.needsUpdate=true;
+ routeLine.computeLineDistances();
+}
 // build-mode state + ghost
 var buildMode=false,buildTool=null,ghost=null,ghostSlot=null,ghostValid=false,ghostRot=0,movingId=-1;
 var ghostMat=new THREE.MeshBasicMaterial({color:0x8fe3a8,transparent:true,opacity:.45,depthWrite:false});
@@ -1828,20 +2287,96 @@ function refreshPalette(){
   var costEl=b.querySelector('.pcost');
   if(PIECE_TYPES[tool])b.title=PIECE_TYPES[tool].blurb;
   if(PIECE_TYPES[tool]){
-   var capped=placedCount(tool)>=PIECE_TYPES[tool].cap||placedList().length>=24;
+   var capped=placedCount(tool)>=PIECE_TYPES[tool].cap||placedList().length>=PLACED_CAP;
    b.disabled=capped||S.money<pieceCost(tool);
    if(costEl)costEl.textContent=capped?'Max':'$'+pieceCost(tool)+' · x'+placedCount(tool);
   }
  });
+ refreshTerraceButtons();
  var bb=document.getElementById('buildBtn');
  if(bb)bb.textContent=buildMode?'Building…':'Build';
+}
+// ---------- R5 terrace unlocking ----------
+function terracePrereq(t){
+ var idx=TERRACES.indexOf(t);
+ return idx>0?TERRACES[idx-1]:null;
+}
+function canOpenTerrace(t){
+ if(!t||terraceUnlocked(t.id))return{ok:false,why:'Already open.'};
+ var pre=terracePrereq(t);
+ if(pre&&!terraceUnlocked(pre.id))
+  return{ok:false,why:'Open the '+pre.short+' first.'};
+ if(S.soldL<t.needL)
+  return{ok:false,why:'Needs '+fmt(t.needL)+' L delivered ('+fmt(S.soldL)+' so far).'};
+ if(S.money<t.cost)
+  return{ok:false,why:'Needs $'+t.cost+' (you have $'+fmt(S.money)+').'};
+ return{ok:true,why:''};
+}
+function unlockTerrace(id,opts){
+ opts=opts||{};
+ var t=terraceById(id);
+ if(!t||terraceUnlocked(id))return false;
+ if(!opts.free){
+  var check=canOpenTerrace(t);
+  if(!check.ok){toast(t.name+': '+check.why,4200);return false;}
+  S.money-=t.cost;
+ }
+ if(!S.terraces)S.terraces=[];
+ S.terraces.push(id);
+ applyTerraceVisuals();
+ if(!opts.silent){
+  terraceAnims.push({id:id,t:0});
+  var v=terraceVisuals[id];
+  if(v){
+   pulseAt(v.cx,t.y,v.cz,Math.max(t.x1-t.x0,t.z1-t.z0)*.42);
+   pulseAt(t.access[0],t.y,t.access[1],2.4);
+  }
+  playBuildSound();setTimeout(playChime,420);
+  toast(t.name+' is open. Brush cleared, lamps lit, '+countTerraceSlots(id)+
+   ' new slots ready. '+t.blurb,6200);
+ }
+ updateSlotMarkers();refreshPalette();refreshHUD();
+ renderer.shadowMap.needsUpdate=true;
+ return true;
+}
+function countTerraceSlots(id){
+ return SLOTS.filter(function(s){return s.terrace===id;}).length;
+}
+function refreshTerraceButtons(){
+ var box=document.getElementById('terraceBox');
+ if(!box)return;
+ box.innerHTML='';
+ TERRACES.forEach(function(t){
+  var b=document.createElement('button');
+  b.className='terrBtn';
+  var unlocked=terraceUnlocked(t.id);
+  if(unlocked){
+   b.classList.add('open');b.disabled=true;
+   b.innerHTML=t.name.replace(' Terrace','')+'<span class="treq">Open · '+
+    countTerraceSlots(t.id)+' slots</span>';
+  }else{
+   var check=canOpenTerrace(t);
+   b.disabled=!check.ok;
+   b.title=t.blurb;
+   b.innerHTML='Open '+t.name.replace(' Terrace','')+
+    '<span class="pcost">$'+t.cost+'</span>'+
+    '<span class="treq">'+(check.ok?t.blurb:check.why)+'</span>';
+   b.addEventListener('click',function(){initAudio();unlockTerrace(t.id);});
+  }
+  box.appendChild(b);
+ });
 }
 function setBuildMode(on){
  buildMode=on;document.body.classList.toggle('building',on);
  if(slotMarkers)slotMarkers.visible=on;
+ if(routeLine){routeLine.visible=on;if(on)updateRoutePreview();}
  if(!on){setTool(null);}
  refreshPalette();
- if(on)buildHint('Pick a piece, then click a glowing slot. Drag still orbits. Esc cancels.');
+ if(on){
+  var nt=nextTerrace();
+  buildHint('Pick a piece, then click a glowing slot. The amber line is the barrel route to the dock.'+
+   (nt?' The '+nt.short+' can be opened below once '+fmt(nt.needL)+' L are delivered.':' Drag still orbits. Esc cancels.'));
+ }
 }
 function setTool(tool){
  buildTool=tool;movingId=-1;ghostRot=0;
@@ -1882,18 +2417,30 @@ function updateGhost(e){
  ghost.visible=true;
  ghost.position.set(slot.x,slot.h,slot.z);ghost.rotation.y=ghostRot;
  var occupied=!!slotOccupant(slot.id,movingId);
- var afford=movingId>=0||S.money>=pieceCost(buildTool);
- ghostValid=!occupied&&afford;
+ var locked=!slotUnlocked(slot);
+ var cost=PIECE_TYPES[buildTool]?pieceCost(buildTool,slot):0;
+ var afford=movingId>=0||S.money>=cost;
+ ghostValid=!occupied&&afford&&!locked;
  ghostMat.color.set(ghostValid?0x8fe3a8:0xe37a6a);
- if(buildTool==='collector')
-  buildHint('Collector · $'+pieceCost('collector')+' · exposure '+Math.round(slot.exposure*100)+'%'+(occupied?' · slot taken':''));
+ var terr=slotTerrace(slot);
+ if(locked&&terr){
+  var check=canOpenTerrace(terr);
+  buildHint(terr.name+' is still uncleared. '+(check.ok?
+   'Open it for $'+terr.cost+' with the button below.':check.why));
+ }else if(buildTool==='collector')
+  buildHint('Collector · $'+cost+' · exposure '+Math.round(slot.exposure*100)+'%'+
+   (terr?' on the '+terr.short:'')+(occupied?' · slot taken':''));
  else if(PIECE_TYPES[buildTool])
-  buildHint(PIECE_TYPES[buildTool].name+' · $'+pieceCost(buildTool)+(occupied?' · slot taken':afford?'':' · not enough money'));
+  buildHint(PIECE_TYPES[buildTool].name+' · $'+cost+
+   (terr?' on the '+terr.short:'')+
+   (buildTool==='bin'&&terr?' · holds '+terr.binL+' L':'')+
+   (occupied?' · slot taken':afford?'':' · not enough money'));
 }
 var nextPieceId=1;
 function placePiece(type,slot,rot,free){
- var cost=free?0:pieceCost(type);
- if(!free&&(S.money<cost||placedCount(type)>=PIECE_TYPES[type].cap||placedList().length>=24))return null;
+ var cost=free?0:pieceCost(type,slot);
+ if(!slotUnlocked(slot))return null;
+ if(!free&&(S.money<cost||placedCount(type)>=PIECE_TYPES[type].cap||placedList().length>=PLACED_CAP))return null;
  if(slotOccupant(slot.id,-1))return null;
  if(!free)S.money-=cost;
  var piece={id:nextPieceId++,type:type,slot:slot.id,rot:rot||0,
@@ -1923,7 +2470,11 @@ function handleBuildClick(e){
  if(!PIECE_TYPES[buildTool]&&movingId<0)return;
  updateGhost(e);
  if(!ghostSlot||!ghostValid){
-  buildHint(ghostSlot?'That slot will not work. Try a glowing free slot.':'Aim at a glowing terrace slot.');
+  if(ghostSlot&&!slotUnlocked(ghostSlot)){
+   var lt=slotTerrace(ghostSlot),lcheck=canOpenTerrace(lt);
+   buildHint(lt.name+' is uncleared. '+(lcheck.ok?
+    'Open it for $'+lt.cost+' with the button below.':lcheck.why));
+  }else buildHint(ghostSlot?'That slot will not work. Try a glowing free slot.':'Aim at a glowing terrace slot.');
   return;
  }
  if(movingId>=0){
@@ -1940,13 +2491,15 @@ function handleBuildClick(e){
   pulseAt(ghostSlot.x,ghostSlot.h,ghostSlot.z,1.9);
   var placedMesh=dyn.placed.children[dyn.placed.children.length-1];
   settleIn(placedMesh);
-  var where=(ghostSlot.z<=-6?'upper':ghostSlot.z>=6?'lower':'middle')+' terrace'+
-   (ghostSlot.x<=-6?', west side':ghostSlot.x>=6?', east side':'');
+  var terr=slotTerrace(ghostSlot);
+  var where=terr?terr.short:
+   ((ghostSlot.z<=-6?'upper':ghostSlot.z>=6?'lower':'middle')+' terrace'+
+   (ghostSlot.x<=-6?', west side':ghostSlot.x>=6?', east side':''));
   var extra=buildTool==='collector'?' Catching at '+Math.round(ghostSlot.exposure*100)+'% exposure.'
    :buildTool==='bin'?' Storage is now '+fmt(capacity())+' L.'
-   :' Barrels now route through it.';
+   :' Barrels now route through it to the dock ('+Math.round(cachedRouteLen)+' m line).';
   toast(PIECE_TYPES[buildTool].name+' placed on the '+where+'.'+extra,4600);
-  if(S.money<pieceCost(buildTool))buildHint('Placed. That is all the money for another one just now.');
+  if(S.money<pieceCost(buildTool,ghostSlot))buildHint('Placed. That is all the money for another one just now.');
  }
 }
 rebuildPlaced();refreshRoute();
@@ -2177,8 +2730,15 @@ function refreshHUD(){
   WEATHERS[S.nextWeather].name.toLowerCase()+' in '+Math.ceil(S.weatherT)+'s · '+
   phaseName(dayT).toLowerCase()+', '+SEASONS[seasonTarget].name.toLowerCase();
  var bn=bottleneck();
- $('objective').textContent=bn||(S.soldL<2000?
-  'Town reservoir: '+fmt(S.soldL)+' / 2,000 L delivered.':'The town reservoir is full. Keep the rain coming.');
+ var nt=nextTerrace();
+ var terrMsg='';
+ if(nt){
+  var tcheck=canOpenTerrace(nt);
+  terrMsg=tcheck.ok?' The '+nt.short+' is ready to open in Build ($'+nt.cost+').'
+   :' Next terrace: '+nt.name+' at '+fmt(nt.needL)+' L delivered.';
+ }
+ $('objective').textContent=bn||((S.soldL<2000?
+  'Town reservoir: '+fmt(S.soldL)+' / 2,000 L delivered.':'The town reservoir is full. Keep the rain coming.')+terrMsg);
  SHOP.forEach(function(it){
   var b=shopBtns[it.id];var maxed=S[it.id]>=it.max;var cost=shopCost(it);
   b.disabled=maxed||S.money<cost;
@@ -2210,7 +2770,11 @@ function updateBarrels(dt){
    barrels.splice(i,1);
    S.money+=b.price;S.earned+=b.price;S.barrels++;S.soldL+=20;
    playChime();
+   var readyTerr=TERRACES.filter(function(t){
+    return !terraceUnlocked(t.id)&&S.soldL>=t.needL&&S.soldL-20<t.needL;})[0];
    if(S.barrels===1)toast('First barrel sold for $'+b.price+'. The collector funnel is within reach.');
+   else if(readyTerr)toast('Enough delivered: the '+readyTerr.short+
+    ' can be opened in Build for $'+readyTerr.cost+'.',5600);
    else if(S.soldL>=2000&&!S.won){S.won=true;toast('The town reservoir is full. Rainworks hums on, calm as ever.',6000);}
    else if(S.barrels%10===0)toast(S.barrels+' barrels delivered to the valley.');
    refreshHUD();
@@ -2248,7 +2812,7 @@ canvas.addEventListener('pointermove',function(e){
  if(ids.length===2){
   var a=pointers[ids[0]],b=pointers[ids[1]];
   var d=Math.hypot(a.x-b.x,a.y-b.y);
-  if(pinchD)cam.dist=clamp(cam.dist*pinchD/d,15,58);
+  if(pinchD)cam.dist=clamp(cam.dist*pinchD/d,14,76);
   pinchD=d;return;
  }
  cam.az-=dx*.005;cam.pol=clamp(cam.pol-dy*.004,.55,1.32);
@@ -2262,7 +2826,7 @@ function endPointer(e){
 }
 canvas.addEventListener('pointerup',endPointer);canvas.addEventListener('pointercancel',endPointer);
 canvas.addEventListener('wheel',function(e){e.preventDefault();cam.drift=false;
- cam.dist=clamp(cam.dist*(1+Math.sign(e.deltaY)*.09),15,58);},{passive:false});
+ cam.dist=clamp(cam.dist*(1+Math.sign(e.deltaY)*.09),14,76);},{passive:false});
 window.addEventListener('keydown',function(e){
  if(e.key==='g'||e.key==='G')toggleGod();
  if(e.key==='m'||e.key==='M')toggleMute();
@@ -2289,17 +2853,19 @@ $('resetBtn').addEventListener('click',function(){
  if(!resetArmed){resetArmed=true;$('resetBtn').textContent='Sure?';
   setTimeout(function(){resetArmed=false;$('resetBtn').textContent='Reset';},2600);return;}
  barrels.forEach(function(b){scene.remove(b.mesh);});barrels=[];
- S=freshState();S.started=true;bottleTimer=2.2;nextPieceId=1;setBuildMode(false);rebuildAll();setWeather('steady');
+ S=freshState();S.started=true;bottleTimer=2.2;nextPieceId=1;terraceAnims.length=0;
+ setBuildMode(false);rebuildAll();setWeather('steady');
  resetArmed=false;$('resetBtn').textContent='Reset';toast('A fresh hillside, rain already falling.');refreshHUD();
 });
 function showPanel(html){var c=$('credits');c.innerHTML=html;c.style.display='block';}
 $('creditsBtn').addEventListener('click',function(){
  var c=$('credits');
  if(c.style.display==='block'){c.style.display='none';return;}
- showPanel('<h2>RAINWORKS · BUILD R4</h2>'+
+ showPanel('<h2>RAINWORKS · BUILD R5</h2>'+
  '<p>A calm rainwater factory. Collectors catch the rain, reservoirs store it, the filter raises its grade, '+
  'the bottler seals 20 L barrels and the belt carries them to the dock. Deliver 2,000 L to refill the town reservoir. '+
- 'Press Build (or B) to place collectors, storage bins and belt segments on the terrace slots; barrels route through your segments.</p>'+
+ 'Press Build (or B) to place collectors, storage bins and belt segments on the terrace slots; barrels route through '+
+ 'your segments, and the amber line in Build mode traces their full path to the dock.</p>'+
  '<p><b>Assets and licenses</b><br>'+
  'PBR textures: Forest Ground 04, Mossy Rock, Wood Plank Wall, Corrugated Iron 02 and Bark Brown 01 from '+
  '<a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>, CC0.<br>'+
@@ -2335,13 +2901,23 @@ $('creditsBtn').addEventListener('click',function(){
  'change with it. Every bottler and belt level adds a part: nozzles, tanks, gantry, wider bed, spinning '+
  'rollers, motors, guide rails and lamps. A warm ring marks each new piece, the toast names what appeared '+
  'and where, and each shop card previews the next addition. The Test panel can step through every stage.</p>'+
+ '<p><b>R5, bigger factory, more terraces</b>: three new benches ring the core works. The Lower Dock Terrace '+
+ '(200 L delivered, $100) is cheap to build on with 80 L bins and a short belt run to the dock. The Upper Ridge '+
+ 'Terrace (700 L, $260) catches rain at 142% exposure, though hauling pieces up costs more. The West Works '+
+ 'Terrace (1,300 L, $520) is a whole second works along the west slope. Each opens with a clearing: brush and '+
+ 'survey stakes give way to a plank deck, stone retaining walls, stairs with a copper handrail, lamps, a '+
+ 'manifold and a drainage channel with runoff to a puddle below. Collectors and bins on the new benches pipe '+
+ 'their water back to the core, belt segments anywhere join the barrel route to the dock, and placement caps '+
+ 'rise to match the bigger hillside. Older save codes keep every placement exactly where it was, with terraces '+
+ 'already earned by delivered litres opened for free. No new assets this round: the benches are procedural '+
+ 'timber, stone and copper in the existing CC0 PBR palette, instanced to keep the frame rate calm.</p>'+
  '<p>Keys: drag to orbit, scroll to zoom, B build, R rotate piece, Esc cancel, M mute, G dev panel, H hide HUD.</p>'+
  '<button class="tbtn" onclick="document.getElementById(\'credits\').style.display=\'none\'">Close</button>');
 });
 function saveCode(){
- var data={v:3,money:S.money,stored:S.stored,soldL:S.soldL,earned:S.earned,barrels:S.barrels,
+ var data={v:4,money:S.money,stored:S.stored,soldL:S.soldL,earned:S.earned,barrels:S.barrels,
   collectors:S.collectors,reservoirs:S.reservoirs,filter:S.filter,bottler:S.bottler,belt:S.belt,won:S.won,
-  placed:placedList()};
+  placed:placedList(),terraces:(S.terraces||[]).slice()};
  return btoa(unescape(encodeURIComponent(JSON.stringify(data))));
 }
 $('saveBtn').addEventListener('click',function(){
@@ -2386,7 +2962,7 @@ $('loadBtn').addEventListener('click',function(){
    (Array.isArray(S.placed)?S.placed:[]).forEach(function(p){
     if(!p||!PIECE_TYPES[p.type])return;
     var slot=slotById(p.slot);if(!slot||seenSlots[slot.id])return;
-    if(cleanPlaced.length>=24)return;
+    if(cleanPlaced.length>=PLACED_CAP)return;
     if(placedCountCap(cleanPlaced,p.type)>=PIECE_TYPES[p.type].cap)return;
     var pid=clampInt(p.id,1,1e9,cleanPlaced.length+1);
     while(seenIds[pid])pid++;
@@ -2396,6 +2972,25 @@ $('loadBtn').addEventListener('click',function(){
      exposure:slot.exposure,
      cost:Math.max(0,Number(p.cost)||PIECE_TYPES[p.type].base)});});
    S.placed=cleanPlaced;
+   // terraces: sanitize ids; older saves (no terrace list) get every bench
+   // their delivered litres had already earned, opened free. Any bench
+   // holding a placed piece is always open, so nothing is ever stranded.
+   var cleanTerraces=[];
+   if(Array.isArray(d.terraces)){
+    d.terraces.forEach(function(id){
+     if(terraceById(id)&&cleanTerraces.indexOf(id)<0)cleanTerraces.push(id);});
+   }else{
+    TERRACES.forEach(function(t){if(S.soldL>=t.needL)cleanTerraces.push(t.id);});
+    if(cleanTerraces.length)migrated=true;
+   }
+   cleanPlaced.forEach(function(p){
+    var slot=slotById(p.slot);
+    if(slot&&slot.terrace&&cleanTerraces.indexOf(slot.terrace)<0)
+     cleanTerraces.push(slot.terrace);
+   });
+   // keep unlock order canonical
+   S.terraces=TERRACES.filter(function(t){
+    return cleanTerraces.indexOf(t.id)>=0;}).map(function(t){return t.id;});
    S.stored=clamp(Number(S.stored)||0,0,capacity());
    nextPieceId=S.placed.reduce(function(m,p){return Math.max(m,p.id||0);},0)+1;
    S.weather=keep.weather;S.nextWeather=keep.nextWeather;S.weatherT=keep.weatherT;S.started=true;
@@ -2424,6 +3019,9 @@ function toggleGod(){
   '<button data-up="belt">Belt +1</button><br>'+
   '<button data-a="stepall">Step all +1</button><button data-a="grantall">Grant all upgrades</button><br>'+
   '<button data-a="resetup">Reset upgrades</button><button data-a="money5k">Grant $5,000</button>'+
+  '<div class="gsec">TERRACES (R5)</div>'+
+  '<button data-a="terrnext">Open next terrace</button><button data-a="terrall">Unlock all terraces</button><br>'+
+  '<button data-a="terrlock">Lock terraces</button><button data-a="terrinfo">Terrace info</button>'+
   '<div class="gsec">TIME OF DAY</div>'+
   '<button data-day="0">Dawn</button><button data-day="0.16">Morning</button>'+
   '<button data-day="0.36">Afternoon</button><br>'+
@@ -2471,6 +3069,28 @@ function toggleGod(){
    S.collectors=1;S.reservoirs=1;S.filter=0;S.bottler=1;S.belt=1;
    rebuildAll();refreshHUD();
    toast('Upgrades reset to the starting hillside. Step them back up one by one.');}
+  else if(b.dataset.a==='terrnext'){initAudio();var nt2=nextTerrace();
+   if(nt2)unlockTerrace(nt2.id,{free:true});
+   else toast('All three terraces are already open.');}
+  else if(b.dataset.a==='terrall'){initAudio();var opened=0;
+   TERRACES.forEach(function(t){if(unlockTerrace(t.id,{free:true,silent:true}))opened++;});
+   applyTerraceVisuals();updateSlotMarkers();refreshPalette();refreshHUD();
+   TERRACES.forEach(function(t){var v=terraceVisuals[t.id];
+    if(v)pulseAt(v.cx,t.y,v.cz,Math.max(t.x1-t.x0,t.z1-t.z0)*.42);});
+   playBuildSound();
+   toast(opened?'All terraces unlocked for inspection: lower dock, upper ridge, west works.':
+    'All three terraces are already open.',5200);}
+  else if(b.dataset.a==='terrlock'){
+   var stranded=placedList().some(function(p){
+    var s=slotById(p.slot);return s&&s.terrace;});
+   if(stranded)toast('Pieces are standing on the new terraces. Move or sell them before locking.');
+   else{S.terraces=[];terraceAnims.length=0;applyTerraceVisuals();
+    updateSlotMarkers();refreshPalette();refreshHUD();
+    toast('Terraces locked and uncleared again.');}}
+  else if(b.dataset.a==='terrinfo'){
+   toast(TERRACES.map(function(t){
+    return t.name+': '+(terraceUnlocked(t.id)?'open':'locked, '+t.needL+' L + $'+t.cost)+
+     ', '+countTerraceSlots(t.id)+' slots';}).join(' · '),7000);}
   else if(b.dataset.a==='fill'){S.stored=capacity();refreshHUD();}
   else if(b.dataset.a==='thunder'){initAudio();playThunder();}
   else if(b.dataset.a==='speed'){S.speed=S.speed>=4?1:S.speed*2;b.textContent='Speed x'+S.speed;}
@@ -2497,12 +3117,12 @@ function resize(){
  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.75)*quality);
  renderer.setSize(w,h);
  camera.aspect=w/h;
- cam.dist=clamp(cam.dist,15,58);
- if(w<h&&cam.dist<38)cam.dist=38;
+ cam.dist=clamp(cam.dist,14,76);
+ if(w<h&&cam.dist<50)cam.dist=50;
  camera.updateProjectionMatrix();
 }
 window.addEventListener('resize',resize);resize();
-if(window.innerWidth<window.innerHeight)cam.dist=40;
+if(window.innerWidth<window.innerHeight)cam.dist=52;
 // ---------- main loop ----------
 var clock=new THREE.Clock(),elapsed=0,hudTimer=0,fpsAcc=0,fpsN=0,fpsTimer=0,firstFrame=true,frameN=0;
 var rainAmt=.62,fogD=.009;
@@ -2590,6 +3210,7 @@ function tick(now){
   dynWaterMats.forEach(function(m){m.uniforms.uTime.value=elapsed;
    if(m.uniforms.uRain)m.uniforms.uRain.value=rainAmt;});
   updatePulses(rawDt);
+  updateTerraceAnims(rawDt);
   var spin=beltSpeed()*dt;
   coreRollers.forEach(function(r){r.mesh.rotation.x-=spin/Math.max(.05,r.r);});
   placedRollers.forEach(function(r){r.mesh.rotation.x-=spin/Math.max(.05,r.r);});
@@ -2647,6 +3268,19 @@ window.__rainworks={state:function(){return S;},buy:function(id){
   dynWaterMats:dynWaterMats.length};},
  place:function(type,slotId,rot){var slot=slotById(slotId);return slot?placePiece(type,slot,rot||0,false):null;},
  build:function(on){setBuildMode(on);},tool:function(t){setTool(t);},
+ terraces:function(){return TERRACES.map(function(t){
+  return{id:t.id,name:t.name,unlocked:terraceUnlocked(t.id),cost:t.cost,needL:t.needL,
+   slots:countTerraceSlots(t.id),exposure:t.exposure,binL:t.binL};});},
+ unlockTerrace:function(id,free){return unlockTerrace(id,{free:!!free});},
+ route:function(){var pts=routePoints();
+  return{len:+routeLength(pts).toFixed(2),points:pts.map(function(p){
+   return[+p.x.toFixed(1),+p.y.toFixed(1),+p.z.toFixed(1)];})};},
+ cam:function(o){if(o){['az','pol','dist','tx','ty','tz'].forEach(function(k){
+   if(o[k]!==undefined)cam[k]=o[k];});cam.drift=false;applyCam();}
+  return{az:cam.az,pol:cam.pol,dist:cam.dist,tx:cam.tx,ty:cam.ty,tz:cam.tz};},
+ perf:function(){return{drawCalls:renderer.info.render.calls,
+  triangles:renderer.info.render.triangles,quality:quality,
+  slots:SLOTS.length,placedCap:PLACED_CAP};},
  atmo:function(){return{wetness:+wetness.toFixed(3),rainbow:+rainbowAmt.toFixed(3),
   flash:+skyMat.uniforms.uFlash.value.toFixed(3),routeLen:+cachedRouteLen.toFixed(2)};},
  setDay:setDay,setSeason:setSeason,pauseDay:function(v){dayPaused=!!v;},
