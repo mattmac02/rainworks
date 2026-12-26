@@ -27,6 +27,8 @@ button{font-family:inherit;min-height:36px;cursor:pointer}
 .buy{width:158px;text-align:left;background:rgba(24,44,50,.85);color:#eef3ec;border:1px solid rgba(220,235,220,.18);border-radius:9px;padding:8px 10px;line-height:1.25}
 .buy:hover:not(:disabled){border-color:#d9a45b;background:rgba(38,62,66,.92)}
 .buy:disabled{opacity:.45;cursor:default}
+.buy.justBought{border-color:#ffd9a0;box-shadow:0 0 0 1px #ffd9a0,0 0 18px rgba(255,190,100,.45)}
+.buy .next{color:#ffe2b0}
 .buy b{display:block;font-size:14.5px;font-weight:normal;color:#fff}
 .buy .eff{display:block;font-size:11.5px;color:#b9cec0;font-family:system-ui,sans-serif;margin:2px 0 4px;min-height:28px}
 .buy .cost{color:#ffd9a0;font-size:14px}.buy .cnt{float:right;color:#9fd0e8;font-size:12px;font-family:system-ui,sans-serif}
@@ -61,7 +63,7 @@ body.building #palette{display:block}
 #fps{position:fixed;left:12px;bottom:12px;z-index:5;font-family:monospace;font-size:11px;color:#9fb8aa;display:none}
 @media(max-width:760px){
  #stats{min-width:0;padding:7px 10px}.big{font-size:19px}#weatherLine{font-size:11.5px}#objective{display:none}
- .buy{flex:1 1 30%;min-width:100px;padding:6px 8px} #build{display:none} .tbtn{padding:5px 8px;font-size:12px}.buy .eff{display:none}.buy b{font-size:12.5px}
+ .buy{flex:1 1 30%;min-width:100px;padding:6px 8px} #build{display:none} .tbtn{padding:5px 8px;font-size:12px}.buy .eff{font-size:10px;min-height:24px}.buy b{font-size:12.5px}
  #shop{gap:5px;padding:6px;bottom:max(6px,env(safe-area-inset-bottom))}
  #vol{display:none}#startCard h1{font-size:32px}
  #palette{left:6px;right:6px;top:auto;transform:none;width:auto;bottom:118px;padding:7px}
@@ -94,7 +96,7 @@ body.building #palette{display:block}
   <button class="tbtn" id="resetBtn">Reset</button>
   <button class="tbtn" id="creditsBtn">Credits</button>
   <button class="tbtn" id="testBtn" title="Trigger test events">Test</button>
-  <span id="build">BUILD R3</span>
+  <span id="build">BUILD R4</span>
  </div>
 </div>
 <div class="hud panel" id="toast"></div>
@@ -113,7 +115,7 @@ body.building #palette{display:block}
 <div id="fps"></div>
 <div id="start"><div id="startCard">
  <h1>RAINWORKS</h1><div class="sub">a quiet rain factory on a mossy hillside</div>
- <p>Rain falls. Your funnels catch it, the filter cleans it, barrels ride the belt to the dock and sell. Spend the money on more collectors, bigger reservoirs, a better filter and a faster line. Watch the forecast: a full reservoir in a downpour is rain wasted. Press Build to place your own collectors, storage bins and belt segments on the terraces. The day turns slowly from dawn mist to night lamps, and the seasons drift by; the Test panel can jump to any hour or season.</p>
+ <p>Rain falls. Your funnels catch it, the filter cleans it, barrels ride the belt to the dock and sell. Spend the money on more collectors, bigger reservoirs, a better filter and a faster line. Watch the forecast: a full reservoir in a downpour is rain wasted. Press Build to place your own collectors, storage bins and belt segments on the terraces. Every upgrade appears on the hillside the moment you buy it, and each shop card says what the next one will add. The day turns slowly from dawn mist to night lamps, and the seasons drift by; the Test panel can jump to any hour or season, or step through every upgrade stage.</p>
  <button id="beginBtn">Begin</button>
  <div class="fine">Drag to look around · scroll or pinch to zoom · B builds · sound starts when you begin</div>
 </div></div>
@@ -155,6 +157,9 @@ var WEATHERS={
  downpour:{name:'Downpour',rate:2.9,rain:1,fog:.0125,price:.85,dur:[18,30]}
 };
 var GRADES=[{name:'Raw',price:12},{name:'Filtered',price:19},{name:'Mineral',price:29},{name:'Spring',price:44}];
+// water clarity per grade: murky raw -> clear glowing spring (filter chamber + barrels read this)
+var GRADE_WATER=[{deep:0x2a3a26,shallow:0x6a7a4a},{deep:0x1c4a4a,shallow:0x4d9a8a},
+ {deep:0x14425e,shallow:0x3fa8c9},{deep:0x0e3a6e,shallow:0x63c8f0}];
 var S=null;
 function freshState(){return{money:20,stored:42,wasted:0,soldL:0,earned:0,barrels:0,
  collectors:1,reservoirs:1,filter:0,bottler:1,belt:1,placed:[],
@@ -245,7 +250,8 @@ var M={
  copperDS:std({color:0xa8764e,roughness:.36,metalness:.88,side:THREE.DoubleSide}),
  glass:new THREE.MeshPhysicalMaterial({color:0xbfe0e8,roughness:.08,metalness:0,transparent:true,opacity:.32,envMapIntensity:1.1}),
  warm:new THREE.MeshStandardMaterial({color:0xffc27a,emissive:0xff9d3c,emissiveIntensity:2.6,roughness:.4}),
- lamp:new THREE.MeshStandardMaterial({color:0xffe0ae,emissive:0xffb45e,emissiveIntensity:3.2,roughness:.4})
+ lamp:new THREE.MeshStandardMaterial({color:0xffe0ae,emissive:0xffb45e,emissiveIntensity:3.2,roughness:.4}),
+ glowBlue:new THREE.MeshStandardMaterial({color:0xbfe8ff,emissive:0x4db8e8,emissiveIntensity:2.4,roughness:.35})
 };
 function shadowed(m){m.castShadow=true;m.receiveShadow=true;return m;}
 function rbox(w,h,d,mat,r){var g=(THREE.RoundedBoxGeometry)?new THREE.RoundedBoxGeometry(w,h,d,2,r||.04):new THREE.BoxGeometry(w,h,d);
@@ -685,50 +691,131 @@ function waterDisc(rx,rz,deep,shallow){
 var dyn={collectors:new THREE.Group(),tanks:new THREE.Group(),filter:new THREE.Group(),bottler:new THREE.Group(),belt:new THREE.Group()};
 Object.keys(dyn).forEach(function(k){scene.add(dyn[k]);});
 var tankWaters=[],filterWater=null,beltTex=null;
-function clearGroup(gr){while(gr.children.length){var c=gr.children.pop();gr.remove(c);}}
+var dynWaterMats=[],coreRollers=[],placedRollers=[],binWaters=[],dripGeo=null;
+var pulses=[],settleAnims=[],glowTexCache=null;
+function clearGroup(gr){while(gr.children.length){var c=gr.children.pop();gr.remove(c);
+ c.traverse(function(o){if(o.geometry)o.geometry.dispose();
+  if(o.material&&o.material.userData&&o.material.userData.owned){
+   if(o.material.map)o.material.map.dispose();o.material.dispose();}});}}
+function collectorPos(i){var x=-4.5+i*3.6;return{x:x,z:-9,y:groundH(x,-9)};}
+function tankPos(i){var x=-5+i*3.5;return{x:x,z:-3.6,y:groundH(x,-3.6)};}
+function machineAnchor(id){
+ if(id==='collectors'){var i=S.collectors<=4?S.collectors-1:(S.collectors-1)%4;var c=collectorPos(i);return{x:c.x,y:c.y,z:c.z,r:2.1};}
+ if(id==='reservoirs'){var j=S.reservoirs<=4?S.reservoirs-1:(S.reservoirs-1)%4;var t=tankPos(j);return{x:t.x,y:t.y,z:t.z,r:2.0};}
+ if(id==='filter')return{x:7.6,y:groundH(7.6,-3.2),z:-3.2,r:1.9};
+ if(id==='bottler')return{x:5.6,y:groundH(5.6,2.2),z:2.2,r:2.2};
+ return{x:8.6,y:groundH(8.6,5.8),z:5.8,r:3.2}; // belt midpoint
+}
+// purchase feedback: warm ring + soft glow where the new piece appeared
+function pulseAt(x,y,z,r){
+ var ring=new THREE.Mesh(new THREE.RingGeometry(.92,1,48),
+  new THREE.MeshBasicMaterial({color:0xffd9a0,transparent:true,opacity:.9,depthWrite:false,side:THREE.DoubleSide}));
+ ring.rotation.x=-Math.PI/2;ring.position.set(x,y+.14,z);ring.renderOrder=12;scene.add(ring);
+ if(!glowTexCache)glowTexCache=glowSprite();
+ var spr=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexCache,color:0xffc98a,
+  transparent:true,opacity:.55,depthWrite:false,blending:THREE.AdditiveBlending}));
+ spr.position.set(x,y+1.5,z);spr.scale.set(3,3,1);spr.renderOrder=12;scene.add(spr);
+ pulses.push({ring:ring,spr:spr,t:0,r:r||2});
+}
+function settleIn(group){if(group)settleAnims.push({g:group,t:0,baseY:group.position.y});}
+function updatePulses(dt){
+ for(var i=pulses.length-1;i>=0;i--){var p=pulses[i];p.t+=dt;var k=p.t/2.4;
+  if(k>=1){scene.remove(p.ring);scene.remove(p.spr);
+   p.ring.geometry.dispose();p.ring.material.dispose();p.spr.material.dispose();
+   pulses.splice(i,1);continue;}
+  var e=1-Math.pow(1-k,3),rad=p.r*(.55+e*1.15);
+  p.ring.scale.set(rad,rad,1);p.ring.material.opacity=.9*(1-k);
+  var ss=3+e*3.2;p.spr.scale.set(ss,ss,1);p.spr.material.opacity=.55*(1-k);}
+ for(var j=settleAnims.length-1;j>=0;j--){var a=settleAnims[j];a.t+=dt;var kk=Math.min(1,a.t/.7);
+  var ee=1-Math.pow(1-kk,3);
+  a.g.scale.setScalar(.88+.12*ee);a.g.position.y=a.baseY-.22*(1-ee);
+  if(kk>=1){a.g.scale.setScalar(1);a.g.position.y=a.baseY;settleAnims.splice(j,1);}}
+}
 function tierOf(count,i){return 1+(count>4&&i<count-4?1:0)+(count>8&&i<count-8?1:0);}
 function buildCollectors(){
  clearGroup(dyn.collectors);
  var n=Math.min(4,S.collectors);
  for(var i=0;i<n;i++){
-  var x=-4.5+i*3.6,z=-9,gy=groundH(x,z),tier=tierOf(S.collectors,i);
+  var cp=collectorPos(i),x=cp.x,z=cp.z,gy=cp.y,tier=tierOf(S.collectors,i);
   var g=new THREE.Group();g.position.set(x,gy,z);
-  var R=1.25+tier*.22,H=2.5+tier*.35;
-  // lathe funnel with rolled rim
+  var R=1.24+tier*.16,H=2.45+tier*.4;
+  // lathe funnel with rolled rim; copper from tier 2
   var funnel=lathe([[.16,0],[.2,.5],[R*.55,H*.62],[R,H],[R*1.02,H+.09],[R*.96,H+.12]],tier>1?M.copperDS:M.ironDS,36);
-  funnel.material=funnel.material;g.add(funnel);
+  g.add(funnel);
   var rim=torus(R,.055,tier>1?M.brass:M.steel);rim.rotation.x=Math.PI/2;rim.position.y=H+.1;g.add(rim);
-  if(tier>1){var ring2=torus(R*.72,.04,M.brass);ring2.rotation.x=Math.PI/2;ring2.position.y=H*.8;g.add(ring2);}
+  if(tier>1){var ring2=torus(R*.72,.045,M.brass);ring2.rotation.x=Math.PI/2;ring2.position.y=H*.8;g.add(ring2);
+   // twin upper funnel on posts: the tier-2 silhouette
+   var mini=lathe([[.1,0],[.14,.3],[R*.3,H*.28],[R*.46,H*.42],[R*.48,H*.47]],M.copperDS,28);
+   mini.position.y=H+.34;g.add(mini);
+   var miniRim=torus(R*.46,.04,M.brass);miniRim.rotation.x=Math.PI/2;miniRim.position.y=H+.34+H*.44;g.add(miniRim);
+   for(var mp=0;mp<3;mp++){var ma=mp/3*Math.PI*2+.4;
+    var post=cyl(.035,.035,.62,M.brass,8);
+    post.position.set(Math.cos(ma)*R*.4,H+.28,Math.sin(ma)*R*.4);g.add(post);}}
+  if(tier>2){var ring3=torus(R*.5,.04,M.brass);ring3.rotation.x=Math.PI/2;ring3.position.y=H*.58;g.add(ring3);
+   // warm beacon so a maxed collector reads at night
+   var bpost=cyl(.035,.045,.85,M.steelDark,8);bpost.position.set(R*.94,H+.45,0);g.add(bpost);
+   var beacon=cyl(.08,.11,.22,M.lamp,8);beacon.position.set(R*.94,H+.98,0);g.add(beacon);
+   var bcap=cyl(.03,.15,.13,M.copper,8);bcap.position.set(R*.94,H+1.15,0);g.add(bcap);}
   // legs + cross braces
   for(var l=0;l<3;l++){var a=l/3*Math.PI*2+.5;
    var leg=cyl(.045,.06,H*.85,M.woodDark,8);
    leg.position.set(Math.cos(a)*R*.62,H*.4,Math.sin(a)*R*.62);
    leg.rotation.z=Math.cos(a)*.24;leg.rotation.x=-Math.sin(a)*.24;g.add(leg);}
   var drum=cyl(.42,.46,.85,tier>1?M.tankPaint2:M.tankPaint,20);drum.position.y=.43;g.add(drum);
-  var drumBand=torus(.45,.035,M.steelDark);drumBand.rotation.x=Math.PI/2;drumBand.position.y=.72;g.add(drumBand);
-  // pipe to the tank row
-  g.add(pipe([[0,.8,.3],[.3,.55,2.2],[.2,.7,4.6]],.06,M.copper));
+  for(var db=0;db<tier;db++){var drumBand=torus(.45,.035,db?M.brass:M.steelDark);
+   drumBand.rotation.x=Math.PI/2;drumBand.position.y=.3+db*.26;g.add(drumBand);}
+  // pipe to the tank row, fatter as the funnel evolves
+  g.add(pipe([[0,.8,.3],[.3,.55,2.2],[.2,.7,4.6]],.05+tier*.018,M.copper));
   dyn.collectors.add(g);
  }
+ var manPts=[];
+ for(var mx=-5;mx<=6.31;mx+=1.9)manPts.push([mx,groundH(mx,-4.4)+.38,-4.4]);
+ var manifold=pipe(manPts,.075,M.copper);dyn.collectors.add(manifold);
+ for(var vi=0;vi<n;vi++){var vp=collectorPos(vi);
+  var valve=torus(.13,.03,M.brass);valve.position.set(vp.x+.2,groundH(vp.x+.2,-4.4)+.62,-4.4);
+  dyn.collectors.add(valve);
+  var vpost2=cyl(.035,.045,.5,M.steelDark,8);
+  vpost2.position.set(vp.x+.2,groundH(vp.x+.2,-4.4)+.25,-4.4);dyn.collectors.add(vpost2);}
+ if(typeof updateDrips==='function')updateDrips();
 }
 function buildTanks(){
  clearGroup(dyn.tanks);tankWaters=[];
+ dynWaterMats=dynWaterMats.filter(function(m){if(m.userData&&m.userData.tank){m.dispose();return false;}return true;});
  var n=Math.min(4,S.reservoirs);
  for(var i=0;i<n;i++){
-  var x=-5+i*3.5,z=-3.6,gy=groundH(x,z),tier=tierOf(S.reservoirs,i);
+  var tp=tankPos(i),x=tp.x,z=tp.z,gy=tp.y,tier=tierOf(S.reservoirs,i);
   var g=new THREE.Group();g.position.set(x,gy,z);
-  var R=1.05+tier*.14,H=2.3+tier*.4;
+  var R=1.02+tier*.15,H=2.2+tier*.45;
   var body=lathe([[0,0],[R*.92,0],[R,.18],[R,H-.25],[R*.86,H],[R*.4,H+.28],[0,H+.34]],
    tier>1?M.tankPaint2:M.tankPaint,36);
   g.add(body);
-  [.45,.95,1.45].forEach(function(f){var rib=torus(R+.015,.035,M.steelDark);
+  [.45,.95,1.45].forEach(function(f){var rib=torus(R+.015,.035,tier>1?M.copper:M.steelDark);
    rib.rotation.x=Math.PI/2;rib.position.y=H*f*.62+.2;g.add(rib);});
-  var hatch=cyl(.3,.34,.22,M.steel,16);hatch.position.y=H+.38;g.add(hatch);
-  // sight glass with live water level
-  var glass=cyl(.09,.09,H*.78,M.glass,12);glass.position.set(R*.82,H*.5,R*.55);glass.castShadow=false;g.add(glass);
-  var wm=waterMaterial(0x1a4250,0x4d94a0);waterMats.push(wm);
-  var water=new THREE.Mesh(new THREE.CylinderGeometry(.065,.065,1,12),wm);
+  if(tier>2){ // insulated vertical ribs + domed cap + beacon
+   for(var v=0;v<8;v++){var va=v/8*Math.PI*2;
+    var vrib=rbox(.09,H*.72,.07,M.cream,.03);
+    vrib.position.set(Math.cos(va)*(R+.02),H*.46,Math.sin(va)*(R+.02));vrib.rotation.y=-va;g.add(vrib);}
+   var dome=lathe([[R*.86,0],[R*.8,.22],[R*.55,.48],[R*.25,.62],[0,.68]],M.copper,32);
+   dome.position.y=H-.02;g.add(dome);
+   var bpost=cyl(.035,.045,.7,M.steelDark,8);bpost.position.set(0,H+.95,0);g.add(bpost);
+   var beacon=cyl(.08,.11,.22,M.lamp,8);beacon.position.set(0,H+1.4,0);g.add(beacon);}
+  var hatch=cyl(.3,.34,.22,M.steel,16);hatch.position.y=H+(tier>2?.72:.38);g.add(hatch);
+  // sight glass with live water level (raw water, murky)
+  var glassR=.08+tier*.02;
+  var glass=cyl(glassR,glassR,H*.78,M.glass,12);glass.position.set(R*.82,H*.5,R*.55);glass.castShadow=false;g.add(glass);
+  var wm=waterMaterial(GRADE_WATER[0].deep,GRADE_WATER[0].shallow);
+  wm.userData={tank:true,owned:true};dynWaterMats.push(wm);
+  var water=new THREE.Mesh(new THREE.CylinderGeometry(glassR*.72,glassR*.72,1,12),wm);
   water.position.set(R*.82,.2,R*.55);g.add(water);tankWaters.push({mesh:water,H:H});
+  if(tier>1){ // pressure gauge + ladder up the side
+   var gauge=cyl(.17,.17,.07,M.cream,20);gauge.rotation.x=Math.PI/2;
+   gauge.position.set(-R*.45,H-.35,R*.9);g.add(gauge);
+   var needle=rbox(.03,.13,.03,M.steelDark,.01);needle.position.set(-R*.42,H-.3,R*.95);
+   needle.rotation.z=-.6;g.add(needle);
+   [-.16,.16].forEach(function(off){var rail=cyl(.03,.03,H*.85,M.steel,8);
+    rail.position.set(-R-.14+off,H*.48,R*.3);g.add(rail);});
+   for(var rung=0;rung<6;rung++){var rr=cyl(.025,.025,.34,M.steel,8);
+    rr.rotation.z=Math.PI/2;rr.position.set(-R-.14,.35+rung*(H*.78/5),R*.3);g.add(rr);}}
   var base=rbox(R*2.25,.28,R*2.25,M.rock,.06);base.position.y=.05;g.add(base);
   if(i<n-1)g.add(pipe([[R*.8,.6,0],[1.75,.5,0],[2.7,.6,0]],.07,M.copper));
   dyn.tanks.add(g);
@@ -736,26 +823,40 @@ function buildTanks(){
 }
 function buildFilter(){
  clearGroup(dyn.filter);
+ dynWaterMats=dynWaterMats.filter(function(m){if(m.userData&&m.userData.filter){m.dispose();return false;}return true;});
  var x=7.6,z=-3.2,gy=groundH(x,z),tier=S.filter;
  var g=new THREE.Group();g.position.set(x,gy,z);
  var base=rbox(1.9,.3,1.9,M.rock,.06);base.position.y=.12;g.add(base);
- var H=2.6+tier*.55;
+ var H=2.5+tier*.6;
  var shell=lathe([[0,0],[.78,0],[.85,.2],[.85,H-.3],[.6,H],[0,H+.16]],
   tier>=2?M.copper:(tier===1?M.tankPaint2:M.steel),32);
  shell.position.y=.25;g.add(shell);
- // glass chamber showing filtered water
- var chamber=cyl(.52,.52,1.15,M.glass,24);chamber.position.y=1.35;chamber.castShadow=false;g.add(chamber);
- var wm=waterMaterial(0x1c4a56,0x63b3ba);waterMats.push(wm);
- filterWater=new THREE.Mesh(new THREE.CylinderGeometry(.47,.47,1.05,24),wm);
- filterWater.position.y=1.32;g.add(filterWater);
- [.75,1.95].forEach(function(y){var band=torus(.87,.05,M.brass);band.rotation.x=Math.PI/2;band.position.y=y;g.add(band);});
- if(tier>=1){for(var i=0;i<3;i++){var a=i/3*6.28;
+ // glass chamber: the water inside IS the grade readout, murky to clear blue
+ var chamberR=.46+tier*.05;
+ var chamber=cyl(chamberR,chamberR,1.3,M.glass,24);chamber.position.y=1.42;chamber.castShadow=false;g.add(chamber);
+ var gw=GRADE_WATER[tier];
+ var wm=waterMaterial(gw.deep,gw.shallow);wm.userData={filter:true,owned:true};dynWaterMats.push(wm);
+ filterWater=new THREE.Mesh(new THREE.CylinderGeometry(chamberR-.05,chamberR-.05,1.18,24),wm);
+ filterWater.position.y=1.4;g.add(filterWater);
+ if(tier>=3){var core=cyl(.1,.1,1.1,M.glowBlue,12);core.position.y=1.42;core.castShadow=false;g.add(core);}
+ for(var bnd=0;bnd<=tier;bnd++){var band=torus(.87,.05,M.brass);band.rotation.x=Math.PI/2;
+  band.position.y=.72+bnd*(H-.6)/Math.max(1,tier);g.add(band);}
+ if(tier>=1){for(var i=0;i<3;i++){var a=i/3*6.28+.5;
   var col=cyl(.09,.09,H*.8,M.brass,10);col.position.set(Math.cos(a)*1.02,H*.48,Math.sin(a)*1.02);g.add(col);}}
+ if(tier>=2){ // mineral canisters around the base, taller at spring grade
+  var canAngles=[-1.0,0.15,1.25];
+  for(var ci=0;ci<3;ci++){var ca=canAngles[ci],cx=Math.cos(ca)*1.28,cz=Math.sin(ca)*1.28;
+   var canH=1.05+(tier-2)*.55;
+   var can=cyl(.24,.27,canH,tier>=3?M.brass:M.copper,16);can.position.set(cx,canH/2+.15,cz);g.add(can);
+   var canCap=cyl(.12,.18,.16,M.steelDark,12);canCap.position.set(cx,canH+.22,cz);g.add(canCap);
+   g.add(pipe([[cx*.72,.55,cz*.72],[cx,.4,cz]],.045,M.copper));}}
  if(tier>=3){var crown=torus(.62,.07,M.brass);crown.rotation.x=Math.PI/2;crown.position.y=H+.42;g.add(crown);
-  var lampTop=cyl(.09,.13,.26,M.lamp,8);lampTop.position.y=H+.62;g.add(lampTop);}
- var gauge=cyl(.17,.17,.07,M.cream,20);gauge.rotation.x=Math.PI/2;gauge.position.set(0,H-.15,.88);g.add(gauge);
- var needle=rbox(.03,.13,.03,M.steelDark,.01);needle.position.set(.04,H-.1,.93);needle.rotation.z=-.7;g.add(needle);
- g.add(pipe([[-.8,.7,0],[-1.9,.55,.2],[-3.1,.7,.4]],.07,M.copper));
+  var lampTop=cyl(.1,.14,.3,M.lamp,8);lampTop.position.y=H+.66;g.add(lampTop);
+  var lampCap=cyl(.04,.19,.16,M.copper,8);lampCap.position.set(0,H+.88,0);g.add(lampCap);}
+ var gauge=cyl(.17,.17,.07,M.cream,20);gauge.rotation.x=Math.PI/2;gauge.position.set(0,H-.1,.88);g.add(gauge);
+ var needle=rbox(.03,.13,.03,M.steelDark,.01);
+ needle.position.set(Math.sin(-.9+tier*.6)*.05,H-.05,.93);needle.rotation.z=.9-tier*.6;g.add(needle);
+ g.add(pipe([[-.8,.7,0],[-1.9,.55,-.6],[-3.1,.45,-1.2]],.07,M.copper));
  g.add(pipe([[.4,.5,.5],[.2,.45,2.6],[-.6,.8,5.2]],.07,M.copper));
  dyn.filter.add(g);
 }
@@ -775,21 +876,75 @@ function beltPoint(t,out){
  }
  out.copy(cachedRoute[cachedRoute.length-1]);return out;
 }
+var BOTTLER_FEATURES=['','the bottler','a second fill nozzle and manifold','a side pressure tank',
+ 'a copper head and wider hopper','a third nozzle with guide arms','an auxiliary tank and second gauge',
+ 'an overhead gantry with lamps','an insulated housing and bigger hopper',
+ 'a fourth nozzle and glowing sight tube','a brass crown, twin stacks and beacon'];
+var BELT_FEATURES=['','the conveyor belt','brass rail caps and denser rollers','a drive motor at the dock end',
+ 'a wider bed with taller steel rails','a second motor mid-line','inner guide rails',
+ 'a lamp post over the line','cream side panels','twin drive motors','a brass drive drum and beacon'];
+function rollerMesh(len,r,mat){
+ var geo=new THREE.CylinderGeometry(r,r,len,14);geo.rotateZ(Math.PI/2);
+ var m=shadowed(new THREE.Mesh(geo,mat));
+ var stripe=rbox(len*.96,r*.5,r*.5,M.brass,.01);stripe.position.y=r*.82;m.add(stripe);
+ return m;
+}
 function buildBottlerBelt(){
- clearGroup(dyn.bottler);clearGroup(dyn.belt);
- var x=5.6,z=2.2,gy=groundH(x,z),tier=Math.min(3,1+Math.floor((S.bottler-1)/3));
+ clearGroup(dyn.bottler);clearGroup(dyn.belt);coreRollers=[];
+ // ---- bottler: every level adds a visible part ----
+ var lvl=S.bottler;
+ var x=5.6,z=2.2,gy=groundH(x,z);
  var g=new THREE.Group();g.position.set(x,gy,z);g.rotation.y=-.72;
  var base=rbox(2.1,.3,1.7,M.rock,.06);base.position.y=.12;g.add(base);
  [-.85,.85].forEach(function(px){[-.6,.6].forEach(function(pz){
   var post=rbox(.16,2.5,.16,M.steelDark,.03);post.position.set(px,1.45,pz);g.add(post);});});
- var head=rbox(2.05,.62,1.55,tier>1?M.copper:M.tankPaint,.07);head.position.y=2.85;g.add(head);
- var hopper=lathe([[.14,0],[.5,.55],[.78,.95],[.82,1.05]],M.ironDS,28);hopper.position.y=3.12;g.add(hopper);
- var nozzle=cyl(.07,.11,.55,M.brass,12);nozzle.position.y=2.28;g.add(nozzle);
+ var headW=1.85+lvl*.07;
+ var head=rbox(headW,.62,1.55,lvl>=4?M.copper:M.tankPaint,.07);head.position.y=2.85;g.add(head);
+ if(lvl>=8){var panel=rbox(headW*.92,.5,.08,M.cream,.04);panel.position.set(0,2.85,.8);g.add(panel);
+  var panel2=rbox(headW*.92,.5,.08,M.cream,.04);panel2.position.set(0,2.85,-.8);g.add(panel2);}
+ var hopperScale=1+(lvl>=4?.2:0)+(lvl>=8?.2:0);
+ var hopper=lathe([[.14,0],[.5,.55],[.78,.95],[.82,1.05]],M.ironDS,28);
+ hopper.position.y=3.12;hopper.scale.set(hopperScale,1,hopperScale);g.add(hopper);
+ var hopperRim=torus(.82*hopperScale,.045,lvl>=4?M.brass:M.steel);
+ hopperRim.rotation.x=Math.PI/2;hopperRim.position.y=4.17;g.add(hopperRim);
+ // fill nozzles: 1 -> 2 (lv2) -> 3 (lv5) -> 4 (lv9)
+ var nozzleXs=[0,-.58,.58,-.29,.29];
+ var nozzleCount=1+(lvl>=2?1:0)+(lvl>=5?1:0)+(lvl>=9?2:0);
+ if(lvl>=9)nozzleXs=[-.66,-.22,.22,.66];
+ else if(lvl>=5)nozzleXs=[-.58,0,.58];
+ else if(lvl>=2)nozzleXs=[-.34,.34];
+ nozzleXs.slice(0,nozzleCount).forEach(function(nx){
+  var nozzle=cyl(.07,.11,.55,M.brass,12);nozzle.position.set(nx,2.28,.25);g.add(nozzle);
+  var collar=torus(.1,.03,M.copper);collar.rotation.x=Math.PI/2;collar.position.set(nx,2.52,.25);g.add(collar);});
+ if(lvl>=2)g.add(pipe([[-.7,2.62,.25],[0,2.7,.25],[.7,2.62,.25]],.055,M.copper));
+ if(lvl>=5){[-.95,.95].forEach(function(px){ // guide arms steadying barrels
+   var arm=rbox(.07,.07,1.15,M.brass,.02);arm.position.set(px,1.55,.45);arm.rotation.x=.18;g.add(arm);
+   var armPost=cyl(.035,.045,1.5,M.steelDark,8);armPost.position.set(px,.85,.85);g.add(armPost);});}
  var lampB=cyl(.07,.1,.2,M.lamp,8);lampB.position.set(.92,3.35,.6);g.add(lampB);
  var gauge=cyl(.15,.15,.06,M.cream,18);gauge.rotation.x=Math.PI/2;gauge.position.set(-.55,2.9,.8);g.add(gauge);
- if(tier>1){var side=rbox(.7,1.5,1.2,M.tankPaint2,.06);side.position.set(1.35,1.05,0);g.add(side);}
+ if(lvl>=3){var side=lathe([[0,0],[.34,0],[.4,.2],[.4,1.25],[.3,1.5],[0,1.6]],M.tankPaint2,24);
+  side.position.set(1.42,.25,0);g.add(side);
+  g.add(pipe([[1.1,1.5,0],[1.42,1.75,0]],.05,M.copper));}
+ if(lvl>=6){var aux=lathe([[0,0],[.28,0],[.33,.18],[.33,1.0],[.24,1.2],[0,1.28]],M.copper,22);
+  aux.position.set(-1.38,.25,-.1);g.add(aux);
+  g.add(pipe([[-1.05,1.3,-.1],[-1.38,1.42,-.1]],.045,M.copper));
+  var gauge2=cyl(.13,.13,.06,M.cream,18);gauge2.rotation.x=Math.PI/2;gauge2.position.set(.55,2.9,.8);g.add(gauge2);}
+ if(lvl>=7){[-1.12,1.12].forEach(function(px){
+   var gpost=rbox(.13,4.5,.13,M.steelDark,.03);gpost.position.set(px,2.4,-.72);g.add(gpost);});
+  var beam=rbox(2.5,.16,.16,M.steelDark,.03);beam.position.set(0,4.68,-.72);g.add(beam);
+  [-.8,.8].forEach(function(px){var gl2=cyl(.08,.11,.22,M.lamp,8);gl2.position.set(px,4.45,-.72);g.add(gl2);});}
+ if(lvl>=9){var sight=cyl(.07,.07,1.15,M.glass,12);sight.position.set(1.02,1.7,.68);sight.castShadow=false;g.add(sight);
+  var sightCore=cyl(.04,.04,1.0,M.glowBlue,10);sightCore.position.set(1.02,1.66,.68);sightCore.castShadow=false;g.add(sightCore);}
+ if(lvl>=10){var crown=torus(.58,.06,M.brass);crown.rotation.x=Math.PI/2;crown.position.y=4.62;g.add(crown);
+  [-.62,.62].forEach(function(px){var stack=cyl(.09,.12,.95,M.copper,12);
+   stack.position.set(px,3.75,-.62);g.add(stack);
+   var stackCap=cyl(.14,.1,.12,M.brass,12);stackCap.position.set(px,4.27,-.62);g.add(stackCap);});
+  var beacon=cyl(.09,.12,.26,M.lamp,8);beacon.position.set(0,4.95,-.72);g.add(beacon);}
+ var transfer=rbox(1.25,.07,1.2,M.steelDark,.03);
+ transfer.position.set(.38,.98,.58);transfer.rotation.y=.42;g.add(transfer);
  dyn.bottler.add(g);
- // belt: frame, animated slats, rollers, rails, legs
+ // ---- belt: width, rollers, motors, rails all grow with level ----
+ var blvl=S.belt;
  var dir=BELT_B.clone().sub(BELT_A);var len=Math.sqrt(dir.x*dir.x+dir.z*dir.z);
  var ang=Math.atan2(dir.x,dir.z);
  var bg=new THREE.Group();
@@ -798,21 +953,57 @@ function buildBottlerBelt(){
  var yA=groundH(BELT_A.x,BELT_A.z)+.92,yB=groundH(BELT_B.x,BELT_B.z)+.92;
  var pitch=Math.atan2(yA-yB,len);
  var bed=new THREE.Group();bed.position.y=(yA+yB)/2;bed.rotation.x=pitch;bg.add(bed);
+ var beltW=.92+blvl*.05,railX=beltW/2+.08;
  var cv=document.createElement('canvas');cv.width=64;cv.height=64;var ctx=cv.getContext('2d');
- ctx.fillStyle='#20262a';ctx.fillRect(0,0,64,64);ctx.fillStyle='#313a40';ctx.fillRect(0,0,64,10);
- ctx.fillStyle='rgba(255,255,255,.06)';ctx.fillRect(0,30,64,3);
+ ctx.fillStyle='#20262a';ctx.fillRect(0,0,64,64);
+ ctx.fillStyle=blvl>=7?'#5a4a34':(blvl>=4?'#3d4a50':'#313a40');ctx.fillRect(0,0,64,10);
+ ctx.fillStyle='rgba(255,255,255,.08)';ctx.fillRect(0,30,64,3);
+ if(beltTex)beltTex.dispose();
  beltTex=new THREE.CanvasTexture(cv);beltTex.wrapS=beltTex.wrapT=THREE.RepeatWrapping;beltTex.repeat.set(1,len*1.4);
- var beltMat=std({map:beltTex,roughness:.85,color:0x8b9296});
- var beltMesh=rbox(1.05,.09,len,beltMat,.03);bed.add(beltMesh);
- [-.58,.58].forEach(function(px){var rail=rbox(.07,.2,len,M.steelDark,.03);rail.position.set(px,.13,0);bed.add(rail);});
- var rollers=Math.floor(len/1.1);
- for(var i=0;i<=rollers;i++){var r=cyl(.09,.09,1.02,M.steel,12);r.rotation.z=Math.PI/2;
-  r.position.set(0,-.1,-len/2+i*(len/rollers));bed.add(r);}
- for(var j=0;j<5;j++){var t=j/4;var lx=0,lz=-len/2+t*len;
+ var beltMat=std({map:beltTex,roughness:.85,color:0x9aa2a6});beltMat.userData={owned:true};
+ var beltMesh=rbox(beltW,.09,len,beltMat,.03);bed.add(beltMesh);
+ [-railX,railX].forEach(function(px){
+  var rail=rbox(.07,.15+blvl*.014,len,blvl>=4?M.steel:M.steelDark,.03);
+  rail.position.set(px,.13,len*0);bed.add(rail);
+  if(blvl>=2){var cap=rbox(.1,.05,len,M.brass,.02);cap.position.set(px,.23+blvl*.007,0);bed.add(cap);}
+  if(blvl>=8){for(var sp2=0;sp2<4;sp2++){var sideP=rbox(.05,.34,len/4-.18,M.cream,.02);
+    sideP.position.set(px+(px>0?.06:-.06),-.02,-len/2+len/8+sp2*len/4);bed.add(sideP);}}
+  if(blvl>=6){var guide=rbox(.04,.05,len,M.brass,.015);
+   guide.position.set(px>0?beltW/2-.06:-(beltW/2-.06),.34,0);bed.add(guide);
+   for(var gp=0;gp<4;gp++){var gleg=cyl(.022,.022,.24,M.brass,8);
+    gleg.position.set(px>0?beltW/2-.06:-(beltW/2-.06),.2,-len/2+ (gp+.5)*len/4);bed.add(gleg);}}});
+ var rollerR=.075+blvl*.009;
+ var rollers=Math.max(4,Math.round(len/(1.3-blvl*.068)));
+ for(var i=0;i<=rollers;i++){var r=rollerMesh(beltW+.22,rollerR,blvl>=4?M.steel:M.rusticSteel);
+  r.position.set(0,-.1,-len/2+i*(len/rollers));bed.add(r);coreRollers.push({mesh:r,r:rollerR});}
+ // drive drum at the dock end, brass at max level
+ var drum=rollerMesh(beltW+.3,.17,blvl>=10?M.brass:M.copper);
+ drum.position.set(0,-.04,len/2+.12);bed.add(drum);coreRollers.push({mesh:drum,r:.17});
+ function beltMotor(lz){
+  var wy=lerp(yA,yB,(lz+len/2)/len);
+  var motor=rbox(.46,.46,.56,M.copper,.06);motor.position.set(railX+.34,wy-.18,lz);bg.add(motor);
+  var mcap=cyl(.13,.13,.2,M.brass,14);mcap.rotation.z=Math.PI/2;
+  mcap.position.set(railX+.62,wy-.18,lz);bg.add(mcap);}
+ if(blvl>=3)beltMotor(len/2-.4);
+ if(blvl>=5)beltMotor(0);
+ if(blvl>=9)beltMotor(-len/2+.4);
+ if(blvl>=7){var lz2=-len/4,wy2=lerp(yA,yB,(lz2+len/2)/len);
+  var wx2=mid.x+Math.sin(ang)*lz2,wz2=mid.z+Math.cos(ang)*lz2,gh2=groundH(wx2,wz2);
+  var postH=Math.max(.6,wy2+1.55-gh2);
+  var lpost=cyl(.05,.07,postH,M.steelDark,10);
+  lpost.position.set(-(railX+.4),gh2+postH/2,lz2);bg.add(lpost);
+  var llamp=cyl(.11,.15,.3,M.lamp,8);llamp.position.set(-(railX+.4),wy2+1.68,lz2);bg.add(llamp);
+  var lcap=cyl(.04,.2,.15,M.copper,8);lcap.position.set(-(railX+.4),wy2+1.9,lz2);bg.add(lcap);}
+ if(blvl>=10){var bpost2=cyl(.04,.05,.8,M.steelDark,8);
+  bpost2.position.set(railX+.3,yB+.5,len/2+.1);bg.add(bpost2);
+  var beacon2=cyl(.09,.12,.26,M.lamp,8);beacon2.position.set(railX+.3,yB+1.0,len/2+.1);bg.add(beacon2);}
+ var legPairs=4+Math.floor(blvl/3);
+ for(var j=0;j<legPairs;j++){var t=legPairs===1?.5:j/(legPairs-1);var lz=-len/2+t*len;
   var wy=lerp(yA,yB,t);var wx=mid.x+Math.sin(ang)*lz,wz=mid.z+Math.cos(ang)*lz;
   var gh=groundH(wx,wz);var legH=Math.max(.3,wy-gh);
   [-.45,.45].forEach(function(px){var leg=rbox(.11,legH,.11,M.woodDark,.03);
-   leg.position.set(px,gh+legH/2-Math.cos(pitch)*0,lz);bg.add(leg);});}
+   leg.position.set(px*(beltW/.95),gh+legH/2,lz);bg.add(leg);});
+  var cross=rbox(beltW*.95,.08,.08,M.woodDark,.02);cross.position.set(0,gh+legH*.45,lz);bg.add(cross);}
  dyn.belt.add(bg);
 }
 function barrelMesh(tier){
@@ -822,7 +1013,11 @@ function barrelMesh(tier){
  g.add(body);
  [.16,.74].forEach(function(y){var hoop=torus(.385,.032,M.steelDark);
   hoop.rotation.x=Math.PI/2;hoop.position.y=y;g.add(hoop);});
- var lid=cyl(.3,.3,.06,tier>=1?M.brass:M.woodDark,20);lid.position.y=.92;g.add(lid);
+ var lid=cyl(.3,.3,.06,tier>=3?M.cream:(tier>=1?M.brass:M.woodDark),20);lid.position.y=.92;g.add(lid);
+ if(tier>=3){var glowBand=torus(.395,.035,M.glowBlue);glowBand.rotation.x=Math.PI/2;
+  glowBand.position.y=.45;glowBand.castShadow=false;g.add(glowBand);}
+ else if(tier===2){var midBand=torus(.395,.03,M.brass);midBand.rotation.x=Math.PI/2;
+  midBand.position.y=.45;g.add(midBand);}
  return g;
 }
 var dockCrateMeshes=[];
@@ -862,17 +1057,27 @@ var dockCrateMeshes=[];
  var tb2=barrelMesh(0);tb2.position.set(.5,1.16,-.6);t.add(tb2);
  scene.add(t);
 })();
-// drips from roof + funnel rims
+// drips from roof + funnel rims (only from collectors that exist)
 var dripUniforms={uTime:{value:0},uRain:{value:.6}};
+function updateDrips(){
+ if(!dripGeo)return;
+ var sources=[[-7.4,groundH(-10,-4.5)+3.3,-1.6]];
+ var n=Math.min(4,S.collectors);
+ for(var i=0;i<n;i++){var cp=collectorPos(i),tier=tierOf(S.collectors,i);
+  sources.push([cp.x,cp.y+2.45+tier*.4+.15,cp.z]);}
+ sources.push([7.6,groundH(7.6,-3.2)+3.1+S.filter*.6,-3.2]);
+ var pos=dripGeo.attributes.position.array,N=pos.length/3;
+ for(var j=0;j<N;j++){var src=sources[j%sources.length];
+  pos[j*3]=src[0]+(hash2(j,7)-.5)*2.4;pos[j*3+1]=src[1];pos[j*3+2]=src[2]+(hash2(j,13)-.5)*.8;}
+ dripGeo.attributes.position.needsUpdate=true;
+}
 (function drips(){
  var N=130,pos=new Float32Array(N*3),ph=new Float32Array(N);
- var sources=[[-7.4,groundH(-10,-4.5)+3.3,-1.6],[-4.5,groundH(-4.5,-9)+3.7,-9],[-.9,groundH(-.9,-9)+3.7,-9],
-  [2.7,groundH(2.7,-9)+3.7,-9],[6.3,groundH(6.3,-9)+3.7,-9],[7.6,groundH(7.6,-3.2)+3.4,-3.2]];
- for(var i=0;i<N;i++){var s=sources[i%sources.length];
-  pos[i*3]=s[0]+(rnd()-.5)*2.6;pos[i*3+1]=s[1];pos[i*3+2]=s[2]+(rnd()-.5)*.8;ph[i]=rnd();}
+ for(var i=0;i<N;i++)ph[i]=rnd();
  var g=new THREE.BufferGeometry();
  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
  g.setAttribute('aPh',new THREE.BufferAttribute(ph,1));
+ dripGeo=g;
  var mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:dripUniforms,
   vertexShader:[
   'attribute float aPh;uniform float uTime;uniform float uRain;varying float vA;',
@@ -884,6 +1089,7 @@ var dripUniforms={uTime:{value:0},uRain:{value:.6}};
   fragmentShader:'varying float vA;void main(){vec2 c=gl_PointCoord-.5;float d=length(c);'+
   'gl_FragColor=vec4(vec3(.82,.9,.95),vA*smoothstep(.5,.1,d));}'});
  var pts=new THREE.Points(g,mat);pts.frustumCulled=false;pts.renderOrder=11;scene.add(pts);
+ updateDrips();
 })();
 function rebuildAll(){buildCollectors();buildTanks();buildFilter();buildBottlerBelt();rebuildPlaced();refreshRoute();renderer.shadowMap.needsUpdate=true;}
 rebuildAll();
@@ -1434,6 +1640,7 @@ var PIECE_TYPES={
 };
 function placedList(){return S.placed||[];}
 function placedCount(type){return placedList().filter(function(p){return p.type===type;}).length;}
+function placedCountCap(list,type){return list.filter(function(p){return p.type===type;}).length;}
 function placedBinCount(){return placedCount('bin');}
 function placedBeltCount(){return placedCount('belt');}
 function placedCollectorRate(){
@@ -1481,6 +1688,9 @@ function makePlacedMesh(type){
    leg.rotation.z=Math.cos(a)*.24;leg.rotation.x=-Math.sin(a)*.24;g.add(leg);}
   var drum=cyl(.38,.42,.78,M.tankPaint,18);drum.position.y=.39;g.add(drum);
   var band=torus(.41,.03,M.brass);band.rotation.x=Math.PI/2;band.position.y=.66;g.add(band);
+  var vpost=cyl(.03,.04,.7,M.steelDark,8);vpost.position.set(R*.92,H+.4,0);g.add(vpost);
+  var vane=rbox(.5,.2,.04,M.copper,.02);vane.position.set(R*.92+.18,H+.72,0);g.add(vane);
+  var plamp=cyl(.06,.085,.17,M.lamp,8);plamp.position.set(-R*.92,H+.32,0);g.add(plamp);
   g.add(pipe([[0,.62,.3],[.5,.3,1.1],[.9,.12,1.7]],.05,M.copper));
  }else if(type==='bin'){
   var R2=.82,H2=1.7;
@@ -1490,7 +1700,15 @@ function makePlacedMesh(type){
    rib.rotation.x=Math.PI/2;rib.position.y=H2*f;g.add(rib);});
   var hatch=cyl(.24,.28,.18,M.steel,14);hatch.position.y=H2+.34;g.add(hatch);
   var glass=cyl(.07,.07,H2*.72,M.glass,10);glass.position.set(R2*.8,H2*.48,R2*.52);glass.castShadow=false;g.add(glass);
+  var binWm=waterMaterial(GRADE_WATER[0].deep,GRADE_WATER[0].shallow);
+  binWm.userData={owned:true};
+  var binWater=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,1,10),binWm);
+  binWater.position.set(R2*.8,.2,R2*.52);g.add(binWater);
+  g.userData.binWater={mesh:binWater,H:H2,mat:binWm};
+  var bgauge=cyl(.13,.13,.06,M.cream,16);bgauge.rotation.x=Math.PI/2;
+  bgauge.position.set(-R2*.4,H2-.3,R2*.88);g.add(bgauge);
   var lampMat=new THREE.MeshStandardMaterial({color:0x8a7a5a,emissive:0xff9d3c,emissiveIntensity:.15,roughness:.4});
+  lampMat.userData={owned:true};
   var lamp=cyl(.06,.085,.17,lampMat,8);lamp.position.set(0,H2+.58,0);g.add(lamp);
   g.userData.lampMat=lampMat;
   var base=rbox(R2*2.2,.24,R2*2.2,M.rock,.05);base.position.y=.04;g.add(base);
@@ -1509,10 +1727,18 @@ function makePlacedMesh(type){
   }else{
    [-.56,.56].forEach(function(px){var rail=rbox(.07,.2,2.8,M.steelDark,.03);
     rail.position.set(px,1.05,0);g.add(rail);});
-   for(var i=0;i<3;i++){var r=cyl(.09,.09,1,M.steel,12);r.rotation.z=Math.PI/2;
-    r.position.set(0,.82,-1.15+i*1.15);g.add(r);}
   }
-  var bed=rbox(.94,.05,2.8,std({map:segBeltTex,roughness:.85,color:0x9aa2a6}),.02);
+  for(var i=0;i<4;i++){var r=rollerMesh(1.14,.09,M.steel);
+   r.position.set(0,.82,-1.18+i*.79);g.add(r);
+   if(!g.userData.rollers)g.userData.rollers=[];
+   g.userData.rollers.push({mesh:r,r:.09});}
+  var endDrum=rollerMesh(1.2,.14,M.copper);endDrum.position.set(0,.86,1.42);g.add(endDrum);
+  if(!g.userData.rollers)g.userData.rollers=[];
+  g.userData.rollers.push({mesh:endDrum,r:.14});
+  [-.56,.56].forEach(function(px){var cap2=rbox(.1,.05,2.8,M.brass,.02);
+   cap2.position.set(px,1.18,0);g.add(cap2);});
+  var bedMat=std({map:segBeltTex,roughness:.85,color:0x9aa2a6});bedMat.userData={owned:true};
+  var bed=rbox(.94,.05,2.8,bedMat,.02);
   bed.position.y=.93;g.add(bed);
   [[-.44,-1.2],[.44,-1.2],[-.44,1.2],[.44,1.2]].forEach(function(p){
    var leg=rbox(.11,.92,.11,M.rusticWood,.03);leg.position.set(p[0],.46,p[1]);g.add(leg);});
@@ -1524,7 +1750,8 @@ dyn.placed=new THREE.Group();scene.add(dyn.placed);
 var binLampMats=[];
 function rebuildPlaced(){
  if(!dyn.placed)return;
- clearGroup(dyn.placed);binLampMats=[];
+ dynWaterMats=dynWaterMats.filter(function(m){return m.userData&&(m.userData.tank||m.userData.filter);});
+ clearGroup(dyn.placed);binLampMats=[];binWaters=[];placedRollers=[];
  placedList().forEach(function(p){
   var slot=slotById(p.slot);if(!slot)return;
   var mesh=makePlacedMesh(p.type);
@@ -1532,6 +1759,9 @@ function rebuildPlaced(){
   mesh.userData.pid=p.id;
   mesh.traverse(function(o){o.userData.pid=p.id;});
   if(mesh.userData.lampMat)binLampMats.push(mesh.userData.lampMat);
+  if(mesh.userData.binWater){binWaters.push(mesh.userData.binWater);
+   dynWaterMats.push(mesh.userData.binWater.mat);}
+  if(mesh.userData.rollers)mesh.userData.rollers.forEach(function(r){placedRollers.push(r);});
   dyn.placed.add(mesh);
  });
  updateSlotMarkers();if(typeof refreshRoute==='function')refreshRoute();renderer.shadowMap.needsUpdate=true;
@@ -1566,7 +1796,8 @@ function routePoints(){
  belts.sort(function(p,q){
   var sp=slotById(p.slot),sq=slotById(q.slot);
   return ((sp.x-BELT_A.x)*ax+(sp.z-BELT_A.z)*az)-((sq.x-BELT_A.x)*ax+(sq.z-BELT_A.z)*az);});
- var pts=[new THREE.Vector3(BELT_A.x,groundH(BELT_A.x,BELT_A.z)+1.02,BELT_A.z)];
+ var pts=[new THREE.Vector3(5.44,groundH(5.6,2.2)+1.02,2.39),
+  new THREE.Vector3(BELT_A.x,groundH(BELT_A.x,BELT_A.z)+1.02,BELT_A.z)];
  belts.forEach(function(p){var s=slotById(p.slot);
   pts.push(new THREE.Vector3(s.x,s.h+1.02,s.z));});
  pts.push(new THREE.Vector3(BELT_B.x,groundH(BELT_B.x,BELT_B.z)+1.02,BELT_B.z));
@@ -1578,10 +1809,15 @@ var buildMode=false,buildTool=null,ghost=null,ghostSlot=null,ghostValid=false,gh
 var ghostMat=new THREE.MeshBasicMaterial({color:0x8fe3a8,transparent:true,opacity:.45,depthWrite:false});
 var raycaster=new THREE.Raycaster();
 function setGhost(type){
- if(ghost){scene.remove(ghost);ghost=null;}
+ if(ghost){scene.remove(ghost);
+  ghost.traverse(function(o){if(o.geometry)o.geometry.dispose();
+   if(o.material&&o.material.userData&&o.material.userData.owned)o.material.dispose();});
+  ghost=null;}
  if(!type)return;
  ghost=makePlacedMesh(type);
- ghost.traverse(function(o){if(o.isMesh){o.material=ghostMat;o.castShadow=false;o.receiveShadow=false;}});
+ ghost.traverse(function(o){if(o.isMesh){
+  if(o.material&&o.material.userData&&o.material.userData.owned)o.material.dispose();
+  o.material=ghostMat;o.castShadow=false;o.receiveShadow=false;}});
  ghost.visible=false;scene.add(ghost);
 }
 function buildHint(msg){var h=document.getElementById('buildHint');if(h)h.textContent=msg;}
@@ -1590,6 +1826,7 @@ function refreshPalette(){
   var tool=b.dataset.tool;
   b.classList.toggle('active',buildTool===tool);
   var costEl=b.querySelector('.pcost');
+  if(PIECE_TYPES[tool])b.title=PIECE_TYPES[tool].blurb;
   if(PIECE_TYPES[tool]){
    var capped=placedCount(tool)>=PIECE_TYPES[tool].cap||placedList().length>=24;
    b.disabled=capped||S.money<pieceCost(tool);
@@ -1692,14 +1929,23 @@ function handleBuildClick(e){
  if(movingId>=0){
   var moving=placedList().filter(function(p){return p.id===movingId;})[0];
   if(moving){moving.slot=ghostSlot.id;moving.rot=ghostRot;moving.exposure=ghostSlot.exposure;}
-  movingId=-1;setGhost(null);rebuildPlaced();refreshHUD();refreshPalette();playChime();
+  movingId=-1;setGhost(null);rebuildPlaced();refreshHUD();refreshPalette();playBuildSound();
+  pulseAt(ghostSlot.x,ghostSlot.h,ghostSlot.z,1.9);
   buildHint('Moved. Pick another piece to move, or choose a tool above.');
   return;
  }
  var placed=placePiece(buildTool,ghostSlot,ghostRot,false);
  if(placed){
-  playChime();
-  toast(PIECE_TYPES[buildTool].name+' placed'+(buildTool==='collector'?' at '+Math.round(ghostSlot.exposure*100)+'% exposure':'')+'.');
+  playBuildSound();
+  pulseAt(ghostSlot.x,ghostSlot.h,ghostSlot.z,1.9);
+  var placedMesh=dyn.placed.children[dyn.placed.children.length-1];
+  settleIn(placedMesh);
+  var where=(ghostSlot.z<=-6?'upper':ghostSlot.z>=6?'lower':'middle')+' terrace'+
+   (ghostSlot.x<=-6?', west side':ghostSlot.x>=6?', east side':'');
+  var extra=buildTool==='collector'?' Catching at '+Math.round(ghostSlot.exposure*100)+'% exposure.'
+   :buildTool==='bin'?' Storage is now '+fmt(capacity())+' L.'
+   :' Barrels now route through it.';
+  toast(PIECE_TYPES[buildTool].name+' placed on the '+where+'.'+extra,4600);
   if(S.money<pieceCost(buildTool))buildHint('Placed. That is all the money for another one just now.');
  }
 }
@@ -1802,6 +2048,20 @@ function playChime(){
   g.gain.exponentialRampToValueAtTime(.0001,t+1.4);
   o.connect(g);g.connect(masterGain);o.start(t);o.stop(t+1.5);});
 }
+function playBuildSound(){
+ if(!AC||muted)return;
+ var t=AC.currentTime;
+ var o=AC.createOscillator();o.type='triangle';
+ o.frequency.setValueAtTime(105,t);o.frequency.exponentialRampToValueAtTime(52,t+.32);
+ var g=AC.createGain();g.gain.setValueAtTime(0,t);
+ g.gain.linearRampToValueAtTime(.13,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+.4);
+ var f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=420;
+ o.connect(f);f.connect(g);g.connect(masterGain);o.start(t);o.stop(t+.45);
+ var o2=AC.createOscillator();o2.type='sine';o2.frequency.value=196;
+ var g2=AC.createGain();g2.gain.setValueAtTime(0,t+.07);
+ g2.gain.linearRampToValueAtTime(.05,t+.09);g2.gain.exponentialRampToValueAtTime(.0001,t+.55);
+ o2.connect(g2);g2.connect(masterGain);o2.start(t+.07);o2.stop(t+.6);
+}
 function playDripPlink(){
  if(!AC||muted||!audioNodes.dripsBuf)return;
  var src=AC.createBufferSource();src.buffer=audioNodes.dripsBuf;
@@ -1827,15 +2087,75 @@ var shopBtns={};
   shop.appendChild(b);shopBtns[it.id]=b;
  });
 })();
-function buy(it){
- var cost=shopCost(it);
- if(S[it.id]>=it.max||S.money<cost)return;
- S.money-=cost;S[it.id]++;
- rebuildAll();playChime();
- var evolved=S[it.id]>4&&(it.id==='collectors'||it.id==='reservoirs');
- toast(it.name+(it.id==='filter'?' is now '+GRADES[S.filter].name+' grade':evolved?' evolved to a finer tier':' added')+'.');
- refreshHUD();
+function nextAddText(it){
+ var n=S[it.id];
+ if(n>=it.max)return 'Complete. Every stage is on the hillside.';
+ var next=n+1;
+ if(it.id==='collectors'){
+  if(next<=4)return 'Next: collector '+next+' appears on the upper terrace.';
+  var ci=(next-1)%4+1;
+  return next>8?'Next: collector '+ci+' evolves: brass rings and a night beacon.'
+               :'Next: collector '+ci+' evolves: wider copper funnel, twin stack.';}
+ if(it.id==='reservoirs'){
+  if(next<=4)return 'Next: reservoir tank '+next+' appears on the middle terrace.';
+  var ti=(next-1)%4+1;
+  return next>8?'Next: tank '+ti+' evolves: insulated ribs, copper dome, beacon.'
+               :'Next: tank '+ti+' evolves: taller shell, gauge and ladder.';}
+ if(it.id==='filter')return 'Next: '+GRADES[next].name+' grade. Watch the chamber water clear.';
+ if(it.id==='bottler')return 'Next: '+BOTTLER_FEATURES[next]+' appears on the bottler.';
+ if(it.id==='belt')return 'Next: '+BELT_FEATURES[next]+' on the belt to the dock.';
+ return it.eff;
 }
+function upgradeToast(id){
+ var n=S[id];
+ if(id==='collectors'){
+  if(n<=4)return 'Collector '+n+' added on the upper terrace. It is catching rain now.';
+  var ci=(n-1)%4+1;
+  return n>8?'Collector '+ci+' evolved: brass rings and a warm beacon for the night.'
+            :'Collector '+ci+' evolved: wider copper funnel with a twin stack.';}
+ if(id==='reservoirs'){
+  if(n<=4)return 'Reservoir tank '+n+' added on the middle terrace. Storage is now '+fmt(capacity())+' L.';
+  var ti=(n-1)%4+1;
+  return n>8?'Tank '+ti+' evolved: insulated ribs, copper dome and beacon. Storage '+fmt(capacity())+' L.'
+            :'Tank '+ti+' evolved: taller shell, pressure gauge and ladder. Storage '+fmt(capacity())+' L.';}
+ if(id==='filter')return 'Filter tower upgraded: '+GRADES[n].name+' grade. The chamber water runs clearer, barrels sell for $'+barrelPrice()+'.';
+ if(id==='bottler')return 'Bottler level '+n+': '+BOTTLER_FEATURES[n]+' added. Barrels seal faster.';
+ if(id==='belt')return 'Belt level '+n+': '+BELT_FEATURES[n]+'. Barrels ride to the dock faster.';
+ return 'Upgrade added.';
+}
+function rebuildFor(id){
+ if(id==='collectors')buildCollectors();
+ else if(id==='reservoirs')buildTanks();
+ else if(id==='filter'){buildFilter();updateDrips();}
+ else buildBottlerBelt();
+ renderer.shadowMap.needsUpdate=true;
+}
+function announceUpgrade(id){
+ var a=machineAnchor(id);
+ pulseAt(a.x,a.y,a.z,a.r);
+ var grp=null;
+ if(id==='collectors')grp=dyn.collectors.children[S.collectors<=4?S.collectors-1:(S.collectors-1)%4];
+ else if(id==='reservoirs')grp=dyn.tanks.children[S.reservoirs<=4?S.reservoirs-1:(S.reservoirs-1)%4];
+ else if(id==='filter')grp=dyn.filter.children[0];
+ else if(id==='bottler')grp=dyn.bottler.children[0];
+ settleIn(grp);
+ playBuildSound();
+ toast(upgradeToast(id),4600);
+ var b=shopBtns[id];
+ if(b){b.classList.add('justBought');setTimeout(function(){b.classList.remove('justBought');},1600);}
+}
+function applyUpgrade(id,free){
+ var it=SHOP.filter(function(x){return x.id===id;})[0];
+ if(!it||S[id]>=it.max)return false;
+ var cost=free?0:shopCost(it);
+ if(S.money<cost)return false;
+ S.money-=cost;S[id]++;
+ rebuildFor(id);
+ announceUpgrade(id);
+ refreshHUD();
+ return true;
+}
+function buy(it){applyUpgrade(it.id,false);}
 function bottleneck(){
  var cap=capacity();
  if(S.stored>=cap-.5&&WEATHERS[S.weather].rate>0)return 'Storage full, bin lamps amber. Rain is spilling away; add a bin or reservoir.';
@@ -1862,7 +2182,10 @@ function refreshHUD(){
  SHOP.forEach(function(it){
   var b=shopBtns[it.id];var maxed=S[it.id]>=it.max;var cost=shopCost(it);
   b.disabled=maxed||S.money<cost;
-  b.querySelector('.cnt').textContent=it.id==='filter'?GRADES[S.filter].name:'x'+S[it.id];
+  b.querySelector('.cnt').textContent=it.id==='filter'?GRADES[S.filter].name+' · Lv '+S.filter+'/'+it.max
+   :'Lv '+S[it.id]+'/'+it.max;
+  b.querySelector('.eff').textContent=nextAddText(it);
+  b.title=it.eff+' '+nextAddText(it);
   b.querySelector('.cost').textContent=maxed?'Complete':'$'+fmt(cost);
  });
 }
@@ -1882,7 +2205,9 @@ function updateBarrels(dt){
   beltPoint(b.t,tmpV);b.mesh.position.copy(tmpV);
   b.mesh.rotation.y=.72+Math.sin(b.t*20)*.02;
   if(b.t>=1){
-   scene.remove(b.mesh);barrels.splice(i,1);
+   scene.remove(b.mesh);
+   b.mesh.traverse(function(o){if(o.geometry)o.geometry.dispose();});
+   barrels.splice(i,1);
    S.money+=b.price;S.earned+=b.price;S.barrels++;S.soldL+=20;
    playChime();
    if(S.barrels===1)toast('First barrel sold for $'+b.price+'. The collector funnel is within reach.');
@@ -1971,7 +2296,7 @@ function showPanel(html){var c=$('credits');c.innerHTML=html;c.style.display='bl
 $('creditsBtn').addEventListener('click',function(){
  var c=$('credits');
  if(c.style.display==='block'){c.style.display='none';return;}
- showPanel('<h2>RAINWORKS · BUILD R3</h2>'+
+ showPanel('<h2>RAINWORKS · BUILD R4</h2>'+
  '<p>A calm rainwater factory. Collectors catch the rain, reservoirs store it, the filter raises its grade, '+
  'the bottler seals 20 L barrels and the belt carries them to the dock. Deliver 2,000 L to refill the town reservoir. '+
  'Press Build (or B) to place collectors, storage bins and belt segments on the terrace slots; barrels route through your segments.</p>'+
@@ -2004,11 +2329,17 @@ $('creditsBtn').addEventListener('click',function(){
  'crossing the valley at dawn, deer at the treeline, frogs by the pond after rain, dawn birdsong and the '+
  'faintest night crickets under the rain. The Test panel jumps to any hour, season or creature. Wildlife '+
  'is procedural silhouette work, no new recordings or models this round, so the rain mix is exactly as loved.</p>'+
+ '<p><b>R4, upgrade display</b>: every purchase now shows. Collectors and tanks appear one by one, '+
+ 'then evolve in place (twin-stack copper funnels, beacons, gauges, ladders, domed insulated tanks). '+
+ 'The filter chamber water clears from murky raw to glowing spring blue as the grade rises, and barrels '+
+ 'change with it. Every bottler and belt level adds a part: nozzles, tanks, gantry, wider bed, spinning '+
+ 'rollers, motors, guide rails and lamps. A warm ring marks each new piece, the toast names what appeared '+
+ 'and where, and each shop card previews the next addition. The Test panel can step through every stage.</p>'+
  '<p>Keys: drag to orbit, scroll to zoom, B build, R rotate piece, Esc cancel, M mute, G dev panel, H hide HUD.</p>'+
  '<button class="tbtn" onclick="document.getElementById(\'credits\').style.display=\'none\'">Close</button>');
 });
 function saveCode(){
- var data={v:2,money:S.money,stored:S.stored,soldL:S.soldL,earned:S.earned,barrels:S.barrels,
+ var data={v:3,money:S.money,stored:S.stored,soldL:S.soldL,earned:S.earned,barrels:S.barrels,
   collectors:S.collectors,reservoirs:S.reservoirs,filter:S.filter,bottler:S.bottler,belt:S.belt,won:S.won,
   placed:placedList()};
  return btoa(unescape(encodeURIComponent(JSON.stringify(data))));
@@ -2040,11 +2371,36 @@ $('loadBtn').addEventListener('click',function(){
    S=freshState();Object.keys(d).forEach(function(k){if(k in S)S[k]=d[k];});
    var migrated=!d.placed;
    if(migrated)S.placed=[];
-   S.placed=S.placed.filter(function(p){return p&&PIECE_TYPES[p.type]&&slotById(p.slot);});
+   // sanitize: clamp every upgrade to its real range so visuals always match the numbers
+   function clampInt(v,lo,hi,fb){v=Math.floor(Number(v));return isFinite(v)?clamp(v,lo,hi):fb;}
+   S.collectors=clampInt(S.collectors,1,12,1);
+   S.reservoirs=clampInt(S.reservoirs,1,12,1);
+   S.filter=clampInt(S.filter,0,3,0);
+   S.bottler=clampInt(S.bottler,1,10,1);
+   S.belt=clampInt(S.belt,1,10,1);
+   S.money=Math.max(0,Number(S.money)||0);
+   S.soldL=Math.max(0,Number(S.soldL)||0);
+   S.earned=Math.max(0,Number(S.earned)||0);
+   S.barrels=clampInt(S.barrels,0,1e9,0);
+   var seenSlots={},seenIds={},cleanPlaced=[];
+   (Array.isArray(S.placed)?S.placed:[]).forEach(function(p){
+    if(!p||!PIECE_TYPES[p.type])return;
+    var slot=slotById(p.slot);if(!slot||seenSlots[slot.id])return;
+    if(cleanPlaced.length>=24)return;
+    if(placedCountCap(cleanPlaced,p.type)>=PIECE_TYPES[p.type].cap)return;
+    var pid=clampInt(p.id,1,1e9,cleanPlaced.length+1);
+    while(seenIds[pid])pid++;
+    seenSlots[slot.id]=true;seenIds[pid]=true;
+    cleanPlaced.push({id:pid,type:p.type,slot:slot.id,
+     rot:isFinite(Number(p.rot))?Number(p.rot):0,
+     exposure:slot.exposure,
+     cost:Math.max(0,Number(p.cost)||PIECE_TYPES[p.type].base)});});
+   S.placed=cleanPlaced;
+   S.stored=clamp(Number(S.stored)||0,0,capacity());
    nextPieceId=S.placed.reduce(function(m,p){return Math.max(m,p.id||0);},0)+1;
    S.weather=keep.weather;S.nextWeather=keep.nextWeather;S.weatherT=keep.weatherT;S.started=true;
    setBuildMode(false);rebuildAll();refreshHUD();$('credits').style.display='none';
-   toast(migrated?'Older save restored and upgraded. The terraces are ready to build on.':
+   toast(migrated?'Older save restored and upgraded. Every piece is back on the hillside.':
     'Hillside restored, placements and all. The rain kept your place.');
   }catch(e){toast('That code did not read. Check it and try again.');}
  });
@@ -2062,6 +2418,12 @@ function toggleGod(){
   '<button data-a="money">Grant $500</button><button data-a="barrel">Spawn barrel</button><br>'+
   '<button data-a="town">Town goal +500 L</button><button data-a="thunder">Thunder</button><br>'+
   '<button data-a="speed">Speed x'+S.speed+'</button>'+
+  '<div class="gsec">UPGRADES (FREE, STEP THROUGH STAGES)</div>'+
+  '<button data-up="collectors">Collector +1</button><button data-up="reservoirs">Tank +1</button><br>'+
+  '<button data-up="filter">Filter +1</button><button data-up="bottler">Bottler +1</button>'+
+  '<button data-up="belt">Belt +1</button><br>'+
+  '<button data-a="stepall">Step all +1</button><button data-a="grantall">Grant all upgrades</button><br>'+
+  '<button data-a="resetup">Reset upgrades</button><button data-a="money5k">Grant $5,000</button>'+
   '<div class="gsec">TIME OF DAY</div>'+
   '<button data-day="0">Dawn</button><button data-day="0.16">Morning</button>'+
   '<button data-day="0.36">Afternoon</button><br>'+
@@ -2075,7 +2437,9 @@ function toggleGod(){
   '<button data-wild="birds">Bird flock</button><button data-wild="deer">Deer</button><br>'+
   '<button data-wild="frogs">Frogs</button><button data-wild="fireflies">Fireflies</button>';
  g.querySelectorAll('button').forEach(function(b){b.addEventListener('click',function(){
-  if(b.dataset.w)setWeather(b.dataset.w);
+  if(b.dataset.up){initAudio();
+   if(!applyUpgrade(b.dataset.up,true))toast('That line is already complete. Every stage is showing.');}
+  else if(b.dataset.w)setWeather(b.dataset.w);
   else if(b.dataset.day!==undefined){initAudio();setDay(parseFloat(b.dataset.day));}
   else if(b.dataset.season)setSeason(b.dataset.season);
   else if(b.dataset.wild==='birds'){triggerBirds();toast('A flock crosses the valley.');}
@@ -2090,6 +2454,23 @@ function toggleGod(){
    b.textContent='Season: '+(seasonAuto?'auto':'held');
    toast(seasonAuto?'Seasons drift on their own again.':'Season held at '+SEASONS[seasonTarget].name.toLowerCase()+'.');}
   else if(b.dataset.a==='money'){S.money+=500;refreshHUD();}
+  else if(b.dataset.a==='money5k'){S.money+=5000;refreshHUD();toast('Granted $5,000 for upgrade testing.');}
+  else if(b.dataset.a==='stepall'){initAudio();var stepped=0;
+   SHOP.forEach(function(it){if(S[it.id]<it.max){S[it.id]++;stepped++;}});
+   rebuildAll();
+   SHOP.forEach(function(it){var a=machineAnchor(it.id);pulseAt(a.x,a.y,a.z,a.r);});
+   playBuildSound();refreshHUD();
+   toast(stepped?'Stepped every line up one stage. Rings mark what changed.':'Every line is already complete.',4600);}
+  else if(b.dataset.a==='grantall'){initAudio();
+   SHOP.forEach(function(it){S[it.id]=it.max;});
+   rebuildAll();
+   SHOP.forEach(function(it){var a=machineAnchor(it.id);pulseAt(a.x,a.y,a.z,a.r);});
+   playBuildSound();refreshHUD();
+   toast('All upgrades granted: 12 collectors, 12 tanks, spring filter, bottler and belt at level 10.',5600);}
+  else if(b.dataset.a==='resetup'){initAudio();
+   S.collectors=1;S.reservoirs=1;S.filter=0;S.bottler=1;S.belt=1;
+   rebuildAll();refreshHUD();
+   toast('Upgrades reset to the starting hillside. Step them back up one by one.');}
   else if(b.dataset.a==='fill'){S.stored=capacity();refreshHUD();}
   else if(b.dataset.a==='thunder'){initAudio();playThunder();}
   else if(b.dataset.a==='speed'){S.speed=S.speed>=4?1:S.speed*2;b.textContent='Speed x'+S.speed;}
@@ -2206,6 +2587,12 @@ function tick(now){
   binLampMats.forEach(function(m){m.emissiveIntensity=storageFull?2.4:.15;});
   waterMats.forEach(function(m){m.uniforms.uTime.value=elapsed;
    if(m.uniforms.uRain)m.uniforms.uRain.value=rainAmt;});
+  dynWaterMats.forEach(function(m){m.uniforms.uTime.value=elapsed;
+   if(m.uniforms.uRain)m.uniforms.uRain.value=rainAmt;});
+  updatePulses(rawDt);
+  var spin=beltSpeed()*dt;
+  coreRollers.forEach(function(r){r.mesh.rotation.x-=spin/Math.max(.05,r.r);});
+  placedRollers.forEach(function(r){r.mesh.rotation.x-=spin/Math.max(.05,r.r);});
   // tank sight-glass levels
   var frac=clamp(S.stored/capacity(),0,1);
   tankWaters.forEach(function(tw,i){
@@ -2213,6 +2600,9 @@ function tick(now){
    var h=Math.max(.02,local*tw.H*.72);
    tw.mesh.scale.y=h;tw.mesh.position.y=.18+h/2;});
   if(filterWater)filterWater.scale.y=.35+frac*.65;
+  binWaters.forEach(function(bw){
+   var bh=Math.max(.02,frac*bw.H*.66);
+   bw.mesh.scale.y=bh;bw.mesh.position.y=.16+bh/2;});
   // lamp flicker, barely-there
   cabinGlow.intensity=cabinBase+Math.sin(elapsed*7.3)*1.6+Math.sin(elapsed*13.7)*1.1;
   dockGlow.intensity=dockBase+Math.sin(elapsed*6.1+2)*.9;
@@ -2245,6 +2635,16 @@ window.__rainworks={state:function(){return S;},buy:function(id){
   rainA:audioNodes.rainA?audioNodes.rainA.gain.gain.value:null};},
  barrels:function(){return barrels.length;},saveCode:saveCode,
  placed:function(){return placedList();},slots:function(){return SLOTS;},
+ upgrade:function(id){return applyUpgrade(id,true);},
+ next:function(){var o={};SHOP.forEach(function(it){o[it.id]=nextAddText(it);});return o;},
+ visuals:function(){return{collectors:dyn.collectors.children.length,
+  tanks:dyn.tanks.children.length,filter:dyn.filter.children.length,
+  bottlerParts:dyn.bottler.children[0]?dyn.bottler.children[0].children.length:0,
+  beltParts:dyn.belt.children[0]?dyn.belt.children[0].children.length:0,
+  coreRollers:coreRollers.length,placedRollers:placedRollers.length,
+  placed:dyn.placed?dyn.placed.children.length:0,
+  binWaters:binWaters.length,pulses:pulses.length,
+  dynWaterMats:dynWaterMats.length};},
  place:function(type,slotId,rot){var slot=slotById(slotId);return slot?placePiece(type,slot,rot||0,false):null;},
  build:function(on){setBuildMode(on);},tool:function(t){setTool(t);},
  atmo:function(){return{wetness:+wetness.toFixed(3),rainbow:+rainbowAmt.toFixed(3),

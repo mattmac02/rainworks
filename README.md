@@ -19,6 +19,8 @@ Built atmosphere-first and peaceful: layered recorded rain, drips, stream and ge
 
 Atmosphere round 2: slow nine-minute day cycle (dawn mist to night lamps), drifting seasons (spring pollen, summer fireflies, autumn leaves, winter sleet), quiet wildlife (dawn bird flocks, deer at the treeline, frogs after rain), all triggerable from the master Test panel.
 
+Upgrade-display round: every purchasable visibly appears or evolves in the scene, purchases pulse and toast what was added and where, shop cards preview the next addition, and the Test panel can step or grant all upgrades.
+
 ## Controls
 
 - Drag to orbit, scroll to zoom.
@@ -28,4 +30,4 @@ Atmosphere round 2: slow nine-minute day cycle (dawn mist to night lamps), drift
 - Build palette places collectors, storage bins and belt segments on terrace slots; rotate, move and sell placed pieces.
 - Master Test button opens an event panel to trigger weather, storm, dry spell/rainbow, overflow and other states for testing.
 
-BUILD R3. Asset and sound provenance in [SOURCES.md](SOURCES.md).
+BUILD R4. Asset and sound provenance in [SOURCES.md](SOURCES.md).
