@@ -41,7 +41,8 @@ button{font-family:inherit;min-height:36px;cursor:pointer}
 #startCard .fine{font-size:11.5px;color:#93aa9c;margin-top:12px;font-family:system-ui,sans-serif}
 #loading{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:#16222b;font-style:italic;color:#bcd2c4;font-size:16px;transition:opacity .8s}
 #err{position:fixed;z-index:30;left:10px;bottom:10px;max-width:90vw;background:#5a1f1f;color:#ffe9e9;padding:10px 14px;border-radius:8px;font-family:monospace;font-size:12px;display:none;white-space:pre-wrap}
-#god{right:12px;top:64px;padding:10px 12px;display:none;font-family:system-ui,sans-serif;font-size:12px;z-index:8;max-width:250px}
+#god{right:12px;top:64px;padding:10px 12px;display:none;font-family:system-ui,sans-serif;font-size:12px;z-index:8;max-width:262px;max-height:80vh;overflow:auto}
+#god .gsec{margin:8px 0 2px;font-size:10px;letter-spacing:.14em;color:#a9c2b4}
 #god button{margin:2px;background:#27434c;color:#eef3ec;border:1px solid #4a6a72;border-radius:6px;padding:4px 8px;min-height:32px}
 #credits{left:50%;top:50%;transform:translate(-50%,-50%);max-width:560px;width:93vw;max-height:82vh;overflow:auto;padding:20px 24px;display:none;z-index:15;font-size:13.5px;line-height:1.6}
 #credits h2{margin:0 0 8px;font-weight:normal;letter-spacing:.14em}
@@ -93,7 +94,7 @@ body.building #palette{display:block}
   <button class="tbtn" id="resetBtn">Reset</button>
   <button class="tbtn" id="creditsBtn">Credits</button>
   <button class="tbtn" id="testBtn" title="Trigger test events">Test</button>
-  <span id="build">BUILD R2</span>
+  <span id="build">BUILD R3</span>
  </div>
 </div>
 <div class="hud panel" id="toast"></div>
@@ -112,7 +113,7 @@ body.building #palette{display:block}
 <div id="fps"></div>
 <div id="start"><div id="startCard">
  <h1>RAINWORKS</h1><div class="sub">a quiet rain factory on a mossy hillside</div>
- <p>Rain falls. Your funnels catch it, the filter cleans it, barrels ride the belt to the dock and sell. Spend the money on more collectors, bigger reservoirs, a better filter and a faster line. Watch the forecast: a full reservoir in a downpour is rain wasted. Press Build to place your own collectors, storage bins and belt segments on the terraces.</p>
+ <p>Rain falls. Your funnels catch it, the filter cleans it, barrels ride the belt to the dock and sell. Spend the money on more collectors, bigger reservoirs, a better filter and a faster line. Watch the forecast: a full reservoir in a downpour is rain wasted. Press Build to place your own collectors, storage bins and belt segments on the terraces. The day turns slowly from dawn mist to night lamps, and the seasons drift by; the Test panel can jump to any hour or season.</p>
  <button id="beginBtn">Begin</button>
  <div class="fine">Drag to look around · scroll or pinch to zoom · B builds · sound starts when you begin</div>
 </div></div>
@@ -255,21 +256,33 @@ function lathe(pts,mat,seg){var v=pts.map(function(p){return new THREE.Vector2(p
 function pipe(points,r,mat){var curve=new THREE.CatmullRomCurve3(points.map(function(p){return new THREE.Vector3(p[0],p[1],p[2]);}));
  return shadowed(new THREE.Mesh(new THREE.TubeGeometry(curve,24,r,10),mat||M.copper));}
 function torus(r,t,mat){return shadowed(new THREE.Mesh(new THREE.TorusGeometry(r,t,10,36),mat));}
+var tintMats=[];function regTint(m){m.userData.base=m.color.clone();tintMats.push(m);return m;}
+var townMat=null,stringGlowMat=null;
 // ---------- sky: Rayleigh-inspired dusk gradient ----------
 var skyMat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,
- uniforms:{uDusk:{value:.75},uFlash:{value:0}},
+ uniforms:{uZen:{value:new THREE.Color(0x324d71)},uHor:{value:new THREE.Color(0xd2a78b)},
+  uSunCol:{value:new THREE.Color(0xf28542)},uSunI:{value:.64},uSunDir:{value:new THREE.Vector3(-.85,0,-.4)},
+  uNight:{value:.12},uFlash:{value:0},uTime:{value:0}},
  vertexShader:'varying vec3 vDir;void main(){vDir=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
  fragmentShader:[
- 'varying vec3 vDir;uniform float uDusk;uniform float uFlash;',
+ 'varying vec3 vDir;uniform vec3 uZen;uniform vec3 uHor;uniform vec3 uSunCol;uniform float uSunI;',
+ 'uniform vec3 uSunDir;uniform float uNight;uniform float uFlash;uniform float uTime;',
+ 'float hash3(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}',
  'void main(){float h=clamp(vDir.y,-.08,1.);',
  // Rayleigh: blue scattered light falls off with air mass toward horizon; warm Mie glow near sun azimuth
- 'vec3 zen=mix(vec3(.30,.42,.52),vec3(.16,.26,.42),uDusk);',
- 'vec3 hor=mix(vec3(.72,.76,.74),vec3(.86,.62,.48),uDusk);',
- 'float airmass=1./(h+.14);',
- 'vec3 col=mix(hor,zen,pow(clamp(h*1.55,0.,1.),.62));',
- 'float sunAmt=pow(max(dot(normalize(vec3(vDir.x,0.,vDir.z)),normalize(vec3(-.85,0.,-.4))),0.),3.);',
- 'col+=vec3(.95,.52,.26)*sunAmt*exp(-max(h,0.)*4.2)*uDusk*.85;',
- 'col=mix(col,vec3(.55,.62,.64),smoothstep(.16,-.05,h)*.55);',
+ 'vec3 col=mix(uHor,uZen,pow(clamp(h*1.55,0.,1.),.62));',
+ 'float sunAmt=pow(max(dot(normalize(vec3(vDir.x,0.,vDir.z)),normalize(vec3(uSunDir.x,0.,uSunDir.z))),0.),3.);',
+ 'col+=uSunCol*sunAmt*exp(-max(h,0.)*4.2)*uSunI;',
+ 'col=mix(col,uHor*.82,smoothstep(.16,-.05,h)*.55);',
+ // stars + moon, night only
+ 'vec3 cell=floor(vDir*210.);float sh=hash3(cell);',
+ 'float star=step(.9982,sh)*smoothstep(.06,.3,h)*uNight;',
+ 'star*=.55+.45*sin(uTime*(1.5+sh*3.)+sh*80.);',
+ 'col+=vec3(.85,.9,1.)*star*.8;',
+ 'vec3 moonDir=normalize(vec3(-.42,.60,-.38));',
+ 'float md=dot(normalize(vDir),moonDir);',
+ 'col+=vec3(.92,.95,1.)*smoothstep(.99905,.99955,md)*uNight*.95;',
+ 'col+=vec3(.55,.65,.85)*pow(max(md,0.),240.)*.30*uNight;',
  'col+=vec3(.62,.68,.86)*uFlash*(.25+.75*pow(clamp(h,0.,1.),1.4));',
  'gl_FragColor=vec4(col,1.);}'].join('\n')});
 scene.add(new THREE.Mesh(new THREE.SphereGeometry(300,32,18),skyMat));
@@ -299,7 +312,7 @@ var terrainMesh=null,terrainMat=null;
  g.setAttribute('color',new THREE.BufferAttribute(colors,3));
  var m=std({map:T.ground,normalMap:T.groundN,vertexColors:true,roughness:.52,metalness:0,color:0xa9c496});
  m.normalScale=new THREE.Vector2(.55,.55);
- var mesh=new THREE.Mesh(g,m);mesh.receiveShadow=true;scene.add(mesh);terrainMesh=mesh;terrainMat=m;
+ var mesh=new THREE.Mesh(g,m);mesh.receiveShadow=true;scene.add(mesh);terrainMesh=mesh;terrainMat=m;regTint(m);
 })();
 // far ridged silhouettes
 (function ridges(){
@@ -335,7 +348,7 @@ var terrainMesh=null,terrainMat=null;
  g.setAttribute('color',new THREE.BufferAttribute(col,3));
  var m=new THREE.PointsMaterial({size:.85,vertexColors:true,transparent:true,opacity:.9,
   map:glowSprite(),depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:true});
- scene.add(new THREE.Points(g,m));
+ townMat=m;scene.add(new THREE.Points(g,m));
 })();
 function glowSprite(){
  var cv=document.createElement('canvas');cv.width=cv.height=64;
@@ -402,6 +415,7 @@ function scatter(geo,mat,count,place){
  var pineMat=new THREE.MeshStandardMaterial({map:foliageTexture('pine'),alphaTest:.32,side:THREE.DoubleSide,roughness:.85,color:0xb9c8b2,envMapIntensity:.2});
  var fernMat=new THREE.MeshStandardMaterial({map:foliageTexture('fern'),alphaTest:.3,side:THREE.DoubleSide,roughness:.8,color:0x93ac84,envMapIntensity:.2});
  var grassMat=new THREE.MeshStandardMaterial({map:foliageTexture('grass'),alphaTest:.3,side:THREE.DoubleSide,roughness:.8,color:0x9db48c,envMapIntensity:.2});
+ regTint(pineMat);regTint(fernMat);regTint(grassMat);
  var trunkGeo=new THREE.CylinderGeometry(.14,.34,4.6,9);trunkGeo.translate(0,2.3,0);
  var canopyGeo=crossCards(4.6,7.6,3);canopyGeo.translate(0,2.6,0);
  var spots=[];
@@ -424,21 +438,21 @@ function scatter(geo,mat,count,place){
  scatter(rockGeo,M.rock,90,function(x,z,d){return d>10&&z<36;});
 })();
 // ---------- puddles: cheap planar-reflection approximation ----------
-var puddleUniforms={uTime:{value:0},uRain:{value:.6},uWet:{value:.85}};
+var puddleUniforms={uTime:{value:0},uRain:{value:.6},uWet:{value:.85},uSky:{value:new THREE.Color(0x8fa5ad)},uWarm:{value:new THREE.Color(0xff9440)}};
 (function puddles(){
  var mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,
   uniforms:puddleUniforms,
   vertexShader:'varying vec2 vUv;varying vec3 vW;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
   fragmentShader:[
-  'varying vec2 vUv;varying vec3 vW;uniform float uTime;uniform float uRain;uniform float uWet;',
+  'varying vec2 vUv;varying vec3 vW;uniform float uTime;uniform float uRain;uniform float uWet;uniform vec3 uSky;uniform vec3 uWarm;',
   'float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}',
   'void main(){vec2 c=vUv-.5;float r=length(c)*2.;if(r>1.)discard;',
   'vec3 V=normalize(cameraPosition-vW);float fres=pow(1.-max(V.y,0.),2.2);',
   // reflected dusk sky + warm window streak (planar approx: mirrored sky gradient by view)
-  'vec3 sky=mix(vec3(.30,.38,.42),vec3(.72,.52,.38),pow(fres,1.6)*.65);',
+  'vec3 sky=mix(uSky*.55,uWarm,pow(fres,1.6)*.55);',
   'vec3 col=mix(vec3(.10,.15,.15),sky,.35+.6*fres);',
   'float streak=exp(-abs(vUv.x-.36)*22.)*exp(-abs(vUv.y-.55)*3.2);',
-  'col+=vec3(1.,.58,.24)*streak*.55;',
+  'col+=uWarm*streak*.55;',
   // rain ripple rings
   'vec2 cell=floor(vUv*14.);float ph=hash(cell);',
   'float ring=sin((length(fract(vUv*14.)-.5)*2.-fract(uTime*.9+ph)*1.4)*22.);',
@@ -450,13 +464,13 @@ var puddleUniforms={uTime:{value:0},uRain:{value:.6},uWet:{value:.85}};
   m.rotation.x=-Math.PI/2;m.position.set(s[0],groundH(s[0],s[1])+.06,s[1]);m.renderOrder=2;scene.add(m);});
 })();
 // ---------- layered volumetric fog (curl-drifted fbm sheets) ----------
-var fogUniforms={uTime:{value:0},uDensity:{value:.5}};var fogMeshes=[];
+var fogUniforms={uTime:{value:0},uDensity:{value:.5},uCol:{value:new THREE.Color(0xb0b8ae)}};var fogMeshes=[];
 (function fogSheets(){
  var mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,
   uniforms:fogUniforms,
   vertexShader:'varying vec2 vUv;varying vec3 vW;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
   fragmentShader:[
-  'varying vec2 vUv;varying vec3 vW;uniform float uTime;uniform float uDensity;',
+  'varying vec2 vUv;varying vec3 vW;uniform float uTime;uniform float uDensity;uniform vec3 uCol;',
   'float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}',
   'float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);',
   ' return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}',
@@ -469,7 +483,7 @@ var fogUniforms={uTime:{value:0},uDensity:{value:.5}};var fogMeshes=[];
   ' float n=fbm(q*1.7);',
   ' float edge=smoothstep(0.,.24,vUv.x)*smoothstep(1.,.76,vUv.x)*smoothstep(0.,.3,vUv.y)*smoothstep(1.,.7,vUv.y);',
   ' float a=smoothstep(.42,.86,n)*edge*uDensity;',
-  ' vec3 col=mix(vec3(.62,.70,.72),vec3(.82,.74,.66),.35);',
+  ' vec3 col=uCol;',
   ' gl_FragColor=vec4(col,a*.5);}'].join('\n')});
  var layers=[[0,2.2,26,150,46],[0,4.2,-16,160,52],[-24,3.2,6,110,40],[26,5.4,-30,150,50],[0,7,-52,190,60],[0,1.1,44,170,42],[-14,1.6,14,90,34],[16,2.6,-6,90,36]];
  layers.forEach(function(L,i){var m=new THREE.Mesh(new THREE.PlaneGeometry(L[3],L[4]),mat);
@@ -663,8 +677,9 @@ function waterDisc(rx,rz,deep,shallow){
  for(var j=0;j<N;j++){var p2=pts[Math.round(j/(N-1)*40)];pos[j*3]=p2.x;pos[j*3+1]=p2.y-.14;pos[j*3+2]=p2.z;
   var bulb=cyl(.035,.05,.1,M.lamp,8);bulb.position.set(p2.x,p2.y-.14,p2.z);scene.add(bulb);}
  var g2=new THREE.BufferGeometry();g2.setAttribute('position',new THREE.BufferAttribute(pos,3));
- scene.add(new THREE.Points(g2,new THREE.PointsMaterial({size:1.15,map:glowSprite(),color:0xffbe78,
-  transparent:true,opacity:.75,depthWrite:false,blending:THREE.AdditiveBlending})));
+ stringGlowMat=new THREE.PointsMaterial({size:1.15,map:glowSprite(),color:0xffbe78,
+  transparent:true,opacity:.75,depthWrite:false,blending:THREE.AdditiveBlending});
+ scene.add(new THREE.Points(g2,stringGlowMat));
 })();
 // ---------- machines (rebuilt on upgrade; Melters pattern) ----------
 var dyn={collectors:new THREE.Group(),tanks:new THREE.Group(),filter:new THREE.Group(),bottler:new THREE.Group(),belt:new THREE.Group()};
@@ -873,7 +888,7 @@ var dripUniforms={uTime:{value:0},uRain:{value:.6}};
 function rebuildAll(){buildCollectors();buildTanks();buildFilter();buildBottlerBelt();rebuildPlaced();refreshRoute();renderer.shadowMap.needsUpdate=true;}
 rebuildAll();
 // ---------- R2 atmosphere: chimney smoke, rainbow, lightning ----------
-var smokeUniforms={uTime:{value:0}};
+var smokeUniforms={uTime:{value:0},uCol:{value:new THREE.Color(0xc7c2b8)}};
 (function chimneySmoke(){
  var gy=groundH(-10,-4.5);
  var origin=new THREE.Vector3(1.7,5.62,-.7).applyAxisAngle(new THREE.Vector3(0,1,0),.48);
@@ -898,10 +913,10 @@ var smokeUniforms={uTime:{value:0}};
   ' vA=smoothstep(0.,.16,t)*(1.-smoothstep(.55,1.,t))*.17;',
   ' gl_Position=projectionMatrix*mv;}'].join('\n'),
   fragmentShader:[
-  'varying float vA;',
+  'varying float vA;uniform vec3 uCol;',
   'void main(){vec2 c=gl_PointCoord-.5;float d=length(c)*2.;',
   ' float a=vA*smoothstep(1.,.15,d);',
-  ' gl_FragColor=vec4(vec3(.78,.76,.72),a);}'].join('\n')});
+  ' gl_FragColor=vec4(uCol,a);}'].join('\n')});
  var pts=new THREE.Points(g,mat);pts.frustumCulled=false;pts.renderOrder=9;scene.add(pts);
 })();
 var rainbowUniforms={uAmt:{value:0}};var rainbowMesh=null;
@@ -926,6 +941,408 @@ var rainbowUniforms={uAmt:{value:0}};var rainbowMesh=null;
  arc.position.set(-6,-4,-88);arc.rotation.z=.06;arc.renderOrder=1;arc.visible=false;scene.add(arc);rainbowMesh=arc;
 })();
 var flashT=-1,flashTimer=14,thunderAt=-1,rainbowAmt=0,wetness=.85;
+// ---------- R3 atmosphere round 2: day cycle, seasons, wildlife ----------
+// One slow, unhurried day (9 minutes) starting at the R1/R2 dusk hero look.
+// Everything lerps through smoothed params, so Test-panel jumps glide in
+// about two seconds instead of snapping. Night stays readable for building:
+// moonlight + lamps, never a blackout.
+var DAY_KEYS=[
+ {t:0.00,name:'Dawn',sun:0xffb98a,sunI:1.55,sunPos:[40,15,-12],hemiSky:0xc4cfd4,hemiGnd:0x3c4c3c,hemiI:.78,
+  fog:0xa9b6ae,zen:0x5d7d99,hor:0xe9b691,sunCol:0xff9a5c,sunGlow:.8,expo:1.10,lamp:.55,town:.4,night:.06,birds:1},
+ {t:0.16,name:'Morning',sun:0xffe3c0,sunI:2.35,sunPos:[30,40,-14],hemiSky:0xcfe0e8,hemiGnd:0x44543e,hemiI:.98,
+  fog:0xa4b8b4,zen:0x6f97b5,hor:0xc6d4cf,sunCol:0xffd9a8,sunGlow:.42,expo:1.10,lamp:.16,town:.08,night:0,birds:.8},
+ {t:0.36,name:'Afternoon',sun:0xd9dee2,sunI:1.7,sunPos:[4,46,8],hemiSky:0xc2d2da,hemiGnd:0x3e4c3a,hemiI:.92,
+  fog:0x97abae,zen:0x7d95a6,hor:0xbbc6c1,sunCol:0xd8dde0,sunGlow:.16,expo:1.09,lamp:.3,town:.14,night:0,birds:.38},
+ {t:0.56,name:'Dusk',sun:0xffc9a0,sunI:2.0,sunPos:[-38,30,-18],hemiSky:0xbdd2dd,hemiGnd:0x33473a,hemiI:.85,
+  fog:0x8fa5ad,zen:0x324d71,hor:0xd2a78b,sunCol:0xf28542,sunGlow:.64,expo:1.12,lamp:.8,town:.9,night:.14,birds:.25},
+ {t:0.72,name:'Night',sun:0x9db8d8,sunI:.55,sunPos:[-20,44,16],hemiSky:0x637b90,hemiGnd:0x223128,hemiI:.46,
+  fog:0x3a4c56,zen:0x0e1b2d,hor:0x2e404e,sunCol:0x8fa8c8,sunGlow:.1,expo:1.07,lamp:1,town:1,night:1,birds:0},
+ {t:0.90,name:'Night',sun:0x93aed2,sunI:.48,sunPos:[8,46,20],hemiSky:0x5a7084,hemiGnd:0x1f2c24,hemiI:.42,
+  fog:0x354650,zen:0x0c1828,hor:0x2a3a48,sunCol:0x829ec2,sunGlow:.08,expo:1.06,lamp:1,town:1,night:1,birds:0}
+];
+var DAY_LEN=540,dayT=.56,dayPaused=false;
+var dayCur=null,dayBird=.25,lampFactor=.8,nightFactor=.14,dayHemiI=.85,cabinBase=54,dockBase=26;
+function dayTarget(t){
+ var a=DAY_KEYS[DAY_KEYS.length-1],b=DAY_KEYS[0];
+ for(var i=0;i<DAY_KEYS.length;i++){
+  var k=DAY_KEYS[i],n=DAY_KEYS[(i+1)%DAY_KEYS.length];
+  var t2=n.t+(i===DAY_KEYS.length-1?1:0),tt=t+(i===DAY_KEYS.length-1&&t<k.t?1:0);
+  if(tt>=k.t&&tt<=t2){a=k;b=n;var f=(tt-k.t)/Math.max(.0001,t2-k.t);f=f*f*(3-2*f);
+   return mixDay(a,b,f);}
+ }
+ return mixDay(a,b,0);
+}
+var _c1=new THREE.Color(),_c2=new THREE.Color();
+function mixCol(h1,h2,f){return _c1.setHex(h1).lerp(_c2.setHex(h2),f).clone();}
+function mixDay(a,b,f){
+ return{
+  sun:mixCol(a.sun,b.sun,f),sunI:lerp(a.sunI,b.sunI,f),
+  sunPos:new THREE.Vector3(lerp(a.sunPos[0],b.sunPos[0],f),lerp(a.sunPos[1],b.sunPos[1],f),lerp(a.sunPos[2],b.sunPos[2],f)),
+  hemiSky:mixCol(a.hemiSky,b.hemiSky,f),hemiGnd:mixCol(a.hemiGnd,b.hemiGnd,f),hemiI:lerp(a.hemiI,b.hemiI,f),
+  fog:mixCol(a.fog,b.fog,f),zen:mixCol(a.zen,b.zen,f),hor:mixCol(a.hor,b.hor,f),
+  sunCol:mixCol(a.sunCol,b.sunCol,f),sunGlow:lerp(a.sunGlow,b.sunGlow,f),
+  expo:lerp(a.expo,b.expo,f),lamp:lerp(a.lamp,b.lamp,f),town:lerp(a.town,b.town,f),
+  night:lerp(a.night,b.night,f),birds:lerp(a.birds,b.birds,f)};
+}
+function phaseName(t){return t<.08||t>=.96?'Dawn':t<.26?'Morning':t<.46?'Afternoon':t<.66?'Dusk':'Night';}
+function applyDay(p){
+ sun.position.copy(p.sunPos);sun.color.copy(p.sun);sun.intensity=p.sunI;
+ hemi.color.copy(p.hemiSky);hemi.groundColor.copy(p.hemiGnd);dayHemiI=p.hemiI;
+ scene.fog.color.copy(p.fog);
+ skyMat.uniforms.uZen.value.copy(p.zen);skyMat.uniforms.uHor.value.copy(p.hor);
+ skyMat.uniforms.uSunCol.value.copy(p.sunCol);skyMat.uniforms.uSunI.value=p.sunGlow;
+ skyMat.uniforms.uSunDir.value.set(p.sunPos.x,0,p.sunPos.z).normalize();
+ skyMat.uniforms.uNight.value=p.night;
+ renderer.toneMappingExposure=p.expo;
+ lampFactor=p.lamp;nightFactor=p.night;dayBird=p.birds;
+ M.warm.emissiveIntensity=1.1+2.3*p.lamp;
+ M.lamp.emissiveIntensity=1.3+2.7*p.lamp;
+ cabinBase=16+44*p.lamp;dockBase=7+26*p.lamp;
+ if(townMat)townMat.opacity=.08+.85*p.town;
+ if(stringGlowMat)stringGlowMat.opacity=.22+.68*p.lamp;
+ fogUniforms.uCol.value.copy(p.fog).lerp(_c2.setHex(0xffffff),.18);
+ smokeUniforms.uCol.value.copy(p.fog).lerp(_c2.setHex(0xd8d2c8),.45);
+ puddleUniforms.uSky.value.copy(p.hor);
+ puddleUniforms.uWarm.value.copy(p.sunCol).multiplyScalar(.35+.65*p.lamp);
+}
+dayCur=dayTarget(dayT);applyDay(dayCur);
+function setDay(t,label){
+ dayT=((t%1)+1)%1;
+ toast((label||phaseName(dayT))+' over the valley.'+(dayPaused?' Cycle paused.':''));
+ refreshHUD();
+}
+// ---------- seasons ----------
+var SEASONS={
+ spring:{name:'Spring',tint:[.94,1.10,.92],desat:0,mote:0xf2d7e0,moteA:.34,moteSize:5,fall:.32,sway:.7,leaf:0},
+ summer:{name:'Summer',tint:[1,1,1],desat:0,mote:0xffe9b8,moteA:.15,moteSize:4,fall:.26,sway:.55,leaf:0},
+ autumn:{name:'Autumn',tint:[1.30,.80,.52],desat:.08,mote:0xd98a4a,moteA:.8,moteSize:10,fall:.85,sway:1.7,leaf:1},
+ winter:{name:'Winter',tint:[.84,.90,.98],desat:.42,mote:0xffffff,moteA:.85,moteSize:6.5,fall:1.15,sway:.85,leaf:0}
+};
+var SEASON_ORDER=['spring','summer','autumn','winter'];
+var seasonCur='summer',seasonTarget='summer',seasonBlend=1,seasonAuto=true,seasonTimer=0;
+var SEASON_LEN=300,sleetF=1;
+function seasonWeight(name){
+ if(seasonBlend>=1)return seasonCur===name?1:0;
+ if(seasonCur===name)return 1-seasonBlend;
+ if(seasonTarget===name)return seasonBlend;
+ return 0;
+}
+function seasonParams(){
+ var a=SEASONS[seasonCur],b=SEASONS[seasonTarget],f=seasonBlend;
+ return{tint:[lerp(a.tint[0],b.tint[0],f),lerp(a.tint[1],b.tint[1],f),lerp(a.tint[2],b.tint[2],f)],
+  desat:lerp(a.desat,b.desat,f),mote:mixCol(a.mote,b.mote,f),
+  moteA:lerp(a.moteA,b.moteA,f),moteSize:lerp(a.moteSize,b.moteSize,f),
+  fall:lerp(a.fall,b.fall,f),sway:lerp(a.sway,b.sway,f),leaf:lerp(a.leaf,b.leaf,f)};
+}
+var _tc=new THREE.Color();
+function applySeason(p){
+ tintMats.forEach(function(m){
+  var base=m.userData.base;
+  var lum=base.r*.3+base.g*.55+base.b*.15;
+  _tc.copy(base).lerp(_c2.setRGB(lum,lum,lum),p.desat);
+  m.color.setRGB(_tc.r*p.tint[0],_tc.g*p.tint[1],_tc.b*p.tint[2]);
+ });
+ moteUniforms.uCol.value.copy(p.mote);
+ moteUniforms.uAlpha.value=p.moteA*(1-nightFactor*.55);
+ moteUniforms.uSize.value=p.moteSize;moteUniforms.uFall.value=p.fall;
+ moteUniforms.uSway.value=p.sway;moteUniforms.uLeaf.value=p.leaf;
+ var winter=seasonWeight('winter');
+ sleetF=1-.45*winter;
+ if(iceRing)iceRing.material.opacity=.55*winter;
+}
+function setSeason(name){
+ if(!SEASONS[name]||name===seasonTarget)return;
+ seasonCur=seasonBlend>=1?seasonTarget:seasonCur;
+ seasonTarget=name;seasonBlend=0;seasonTimer=0;
+ toast(SEASONS[name].name+' settles over the hillside.');
+ refreshHUD();
+}
+// falling motes / pollen / leaves / snow: one points system, season-driven
+var moteUniforms={uTime:{value:0},uCol:{value:new THREE.Color(0xffe9b8)},uAlpha:{value:.15},
+ uSize:{value:4},uFall:{value:.26},uSway:{value:.55},uLeaf:{value:0}};
+var motePoints=null;
+(function motes(){
+ var N=LOWPOWER?90:380,pos=new Float32Array(N*3),ph=new Float32Array(N);
+ for(var i=0;i<N;i++){pos[i*3]=(rnd()-.5)*56;pos[i*3+1]=rnd()*17;pos[i*3+2]=(rnd()-.5)*44+1;ph[i]=rnd();}
+ var g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+ g.setAttribute('aPh',new THREE.BufferAttribute(ph,1));
+ var mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:moteUniforms,
+  vertexShader:[
+  'attribute float aPh;uniform float uTime;uniform float uFall;uniform float uSway;uniform float uSize;',
+  'varying float vPh;varying float vFade;',
+  'void main(){vPh=aPh;vec3 p=position;',
+  ' p.y=mod(p.y-uTime*uFall*(0.7+aPh*0.6),17.);',
+  ' p.x+=sin(uTime*(0.5+aPh)+aPh*40.+p.y*0.55)*uSway+uTime*0.12;',
+  ' p.x=mod(p.x+28.,56.)-28.;',
+  ' p.z+=cos(uTime*(0.4+aPh*0.7)+aPh*31.)*uSway*0.7;',
+  ' vec4 mv=modelViewMatrix*vec4(p,1.);',
+  ' gl_PointSize=min(uSize*(26./max(7.,-mv.z))*(0.7+aPh*0.6),26.);',
+  ' vFade=smoothstep(0.,1.6,p.y)*smoothstep(17.,14.5,p.y)*smoothstep(3.,9.,-mv.z);',
+  ' gl_Position=projectionMatrix*mv;}'].join('\n'),
+  fragmentShader:[
+  'uniform vec3 uCol;uniform float uAlpha;uniform float uLeaf;uniform float uTime;varying float vPh;varying float vFade;',
+  'void main(){vec2 c=gl_PointCoord-.5;',
+  ' float rot=vPh*6.28+uTime*(0.8+vPh);',
+  ' vec2 rc=vec2(c.x*cos(rot)-c.y*sin(rot),c.x*sin(rot)+c.y*cos(rot));',
+  ' float round=smoothstep(.5,.12,length(c));',
+  ' float leaf=smoothstep(.5,.18,length(vec2(rc.x*2.1,rc.y)));',
+  ' float a=mix(round,leaf,uLeaf)*uAlpha*vFade;',
+  ' if(a<.004)discard;',
+  ' gl_FragColor=vec4(uCol,a);}'].join('\n')});
+ motePoints=new THREE.Points(g,mat);motePoints.frustumCulled=false;motePoints.renderOrder=10;
+ scene.add(motePoints);
+})();
+// frozen pond edges in winter
+var iceRing=null;
+(function pondIce(){
+ var gy=groundH(-5.5,7.5);
+ var m=new THREE.Mesh(new THREE.RingGeometry(2.45,3.62,44),
+  new THREE.MeshBasicMaterial({color:0xdcebf2,transparent:true,opacity:0,depthWrite:false}));
+ m.rotation.x=-Math.PI/2;m.scale.set(1,.76,1);
+ m.position.set(-5.5,gy+.36,7.5);m.renderOrder=4;scene.add(m);iceRing=m;
+})();
+// fireflies: summer dusk only
+var fireflyUniforms={uTime:{value:0},uAmt:{value:0}};
+var fireflyPoints=null;
+(function fireflies(){
+ var N=LOWPOWER?24:90,pos=new Float32Array(N*3),ph=new Float32Array(N);
+ for(var i=0;i<N;i++){
+  var x=-17+rnd()*32,z=-9+rnd()*26;
+  pos[i*3]=x;pos[i*3+1]=groundH(x,z)+.5+rnd()*1.9;pos[i*3+2]=z;ph[i]=rnd();}
+ var g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+ g.setAttribute('aPh',new THREE.BufferAttribute(ph,1));
+ var mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,
+  blending:THREE.AdditiveBlending,uniforms:fireflyUniforms,
+  vertexShader:[
+  'attribute float aPh;uniform float uTime;uniform float uAmt;varying float vA;',
+  'void main(){vec3 p=position;',
+  ' p.x+=sin(uTime*(0.32+aPh*0.4)+aPh*43.)*1.15;',
+  ' p.y+=sin(uTime*(0.5+aPh*0.6)+aPh*71.)*0.42;',
+  ' p.z+=cos(uTime*(0.27+aPh*0.35)+aPh*29.)*1.15;',
+  ' float blink=pow(0.5+0.5*sin(uTime*(1.15+aPh*1.3)+aPh*90.),7.);',
+  ' vec4 mv=modelViewMatrix*vec4(p,1.);',
+  ' gl_PointSize=min((2.2+blink*4.6)*(30./max(7.,-mv.z)),20.);',
+  ' vA=blink*uAmt;',
+  ' gl_Position=projectionMatrix*mv;}'].join('\n'),
+  fragmentShader:[
+  'varying float vA;',
+  'void main(){vec2 c=gl_PointCoord-.5;float d=length(c)*2.;',
+  ' gl_FragColor=vec4(vec3(1.,.82,.42),vA*smoothstep(1.,.1,d));}'].join('\n')});
+ fireflyPoints=new THREE.Points(g,mat);fireflyPoints.frustumCulled=false;
+ fireflyPoints.renderOrder=11;fireflyPoints.visible=false;scene.add(fireflyPoints);
+})();
+// ---------- wildlife: distant, quiet, occasional ----------
+// bird flock: flapping silhouettes crossing the valley at dawn / dry spells
+var flock={active:false,u:0,dur:30,dir:1,timer:55,birds:[]};
+(function buildFlock(){
+ var mat=new THREE.MeshBasicMaterial({color:0x22313b,side:THREE.DoubleSide,fog:true});
+ function tri(pts){var g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));g.computeVertexNormals();return g;}
+ var wingL=tri([0,0,.18,-.66,.03,-.10,0,0,-.16]);
+ var wingR=tri([0,0,.18,0,0,-.16,.66,.03,-.10]);
+ var body=tri([0,0,.38,.075,0,-.22,-.075,0,-.22]);
+ for(var i=0;i<14;i++){
+  var b=new THREE.Group();
+  var wl=new THREE.Mesh(wingL,mat),wr=new THREE.Mesh(wingR,mat),bd=new THREE.Mesh(body,mat);
+  b.add(wl);b.add(wr);b.add(bd);b.visible=false;scene.add(b);
+  var rank=Math.ceil(i/2),side=i===0?0:(i%2?1:-1);
+  flock.birds.push({g:b,wl:wl,wr:wr,ox:side*rank*1.7,oz:-rank*1.55,oy:(hash2(i,7)-.5)*.9,ph:hash2(i,3)*6.28});
+ }
+})();
+function triggerBirds(){
+ if(flock.active)return;
+ flock.active=true;flock.u=0;flock.dir=Math.random()<.5?1:-1;
+ flock.birds.forEach(function(b){b.g.visible=true;});
+}
+function updateFlock(dt){
+ if(!flock.active){
+  flock.timer-=dt;
+  if(flock.timer<=0){flock.timer=70+Math.random()*80;
+   if(S.started&&(dayBird>.55||S.weather==='dry')&&seasonWeight('winter')<.5)triggerBirds();}
+  return;
+ }
+ flock.u+=dt/flock.dur;
+ if(flock.u>=1){flock.active=false;flock.birds.forEach(function(b){b.g.visible=false;});return;}
+ var u=flock.u;
+ var cx=lerp(-58,58,u)*flock.dir,cz=lerp(36,-34,u),cy=19+Math.sin(u*Math.PI)*4.5;
+ var vx=116*flock.dir,vz=-70;
+ var yaw=Math.atan2(vx,vz),rx=Math.cos(yaw),rz=-Math.sin(yaw);
+ flock.birds.forEach(function(b){
+  var flap=Math.sin(elapsed*8.5+b.ph)*(.25+.6*Math.max(0,Math.sin(elapsed*.45+b.ph)));
+  b.wl.rotation.z=flap;b.wr.rotation.z=-flap;
+  b.g.position.set(cx+rx*b.ox+Math.sin(yaw)*b.oz,cy+b.oy+Math.sin(elapsed*2+b.ph)*.14,
+   cz+rz*b.ox+Math.cos(yaw)*b.oz);
+  b.g.rotation.set(0,yaw,.12*flock.dir);
+ });
+}
+// deer at the treeline: painted silhouette, far off in the mist, walks slowly
+function deerTexture(){
+ var cv=document.createElement('canvas');cv.width=256;cv.height=256;
+ var ctx=cv.getContext('2d');ctx.fillStyle='rgba(24,34,30,1)';ctx.strokeStyle='rgba(24,34,30,1)';
+ // far legs, slightly lighter
+ ctx.fillStyle='rgba(24,34,30,.72)';
+ [[86,138,78,214,88,214,96,150],[158,142,152,214,162,214,168,150]].forEach(function(l){
+  ctx.beginPath();ctx.moveTo(l[0],l[1]);ctx.lineTo(l[2],l[3]);ctx.lineTo(l[4],l[5]);ctx.lineTo(l[6],l[7]);ctx.closePath();ctx.fill();});
+ ctx.fillStyle='rgba(24,34,30,1)';
+ ctx.beginPath();
+ ctx.moveTo(230,88);            // nose
+ ctx.quadraticCurveTo(222,76,212,72);   // forehead
+ ctx.lineTo(200,60);ctx.lineTo(202,76); // ear
+ ctx.quadraticCurveTo(196,88,192,100);  // back of neck
+ ctx.quadraticCurveTo(176,94,160,92);   // withers
+ ctx.quadraticCurveTo(112,84,74,90);    // back
+ ctx.quadraticCurveTo(58,94,54,112);    // rump + tail
+ ctx.quadraticCurveTo(58,128,62,146);   // hindquarter
+ ctx.lineTo(58,196);ctx.lineTo(58,218);ctx.lineTo(68,218); // hind leg down
+ ctx.quadraticCurveTo(72,182,82,156);
+ ctx.quadraticCurveTo(104,146,138,146); // belly
+ ctx.lineTo(164,150);ctx.lineTo(162,218);ctx.lineTo(172,218); // front leg
+ ctx.quadraticCurveTo(176,178,182,152);
+ ctx.quadraticCurveTo(192,140,196,120); // chest
+ ctx.quadraticCurveTo(200,106,210,100); // throat/jaw
+ ctx.quadraticCurveTo(222,98,230,94);
+ ctx.closePath();ctx.fill();
+ // antlers
+ ctx.lineCap='round';ctx.lineWidth=5;
+ ctx.beginPath();ctx.moveTo(208,72);ctx.quadraticCurveTo(200,48,190,28);ctx.stroke();
+ ctx.lineWidth=4;
+ ctx.beginPath();ctx.moveTo(203,56);ctx.lineTo(188,46);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(197,42);ctx.lineTo(184,34);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(198,46);ctx.lineTo(206,28);ctx.stroke();
+ var t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;return t;
+}
+var deer={active:false,u:0,dur:75,dir:1,timer:110,group:null,fawn:null};
+(function buildDeer(){
+ var tex=deerTexture();
+ function make(scale,op){
+  var m=new THREE.Mesh(new THREE.PlaneGeometry(3.1*scale,3.1*scale),
+   new THREE.MeshBasicMaterial({map:tex,transparent:true,opacity:op,alphaTest:.06,
+    depthWrite:false,side:THREE.DoubleSide,fog:true}));
+  m.renderOrder=5;m.visible=false;scene.add(m);return m;
+ }
+ deer.group=make(1,.94);deer.fawn=make(.6,.9);
+})();
+function triggerDeer(){
+ if(deer.active)return;
+ deer.active=true;deer.u=0;deer.dir=Math.random()<.5?1:-1;
+ deer.group.visible=true;deer.fawn.visible=true;
+}
+function updateDeer(dt){
+ if(!deer.active){
+  deer.timer-=dt;
+  if(deer.timer<=0){deer.timer=170+Math.random()*160;
+   if(S.started&&S.weather!=='downpour')triggerDeer();}
+  return;
+ }
+ deer.u+=dt/deer.dur;
+ if(deer.u>=1){deer.active=false;deer.group.visible=false;deer.fawn.visible=false;return;}
+ var z=-23.5;
+ [[deer.group,0,1.42,5.0],[deer.fawn,3.1,.86,6.4]].forEach(function(cfg){
+  var x=lerp(-37,37,deer.u)*deer.dir-cfg[1]*deer.dir;
+  var bob=Math.abs(Math.sin(elapsed*cfg[3]))*.055;
+  cfg[0].position.set(x,groundH(x,z)+cfg[2]+bob,z);
+  cfg[0].scale.x=deer.dir;
+  cfg[0].rotation.z=Math.sin(elapsed*cfg[3])*.018;
+ });
+}
+// frogs by the pond after rain: ripple rings + a very soft croak
+var frogAmt=0,frogForce=0,frogTimer=6,frogRings=[];
+(function buildFrogs(){
+ for(var i=0;i<4;i++){
+  var g=new THREE.RingGeometry(.42,.5,26);g.rotateX(-Math.PI/2);
+  var m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xcfe4e8,transparent:true,
+   opacity:0,depthWrite:false}));
+  var a=i/4*Math.PI*2+1;
+  m.position.set(-5.5+Math.cos(a)*1.9,groundH(-5.5,7.5)+.38,7.5+Math.sin(a)*1.35);
+  m.renderOrder=5;scene.add(m);frogRings.push({mesh:m,ph:i/4});
+ }
+})();
+function playCroak(){
+ if(!AC||muted)return;
+ var o=AC.createOscillator();o.type='sine';
+ var t=AC.currentTime;
+ o.frequency.setValueAtTime(148,t);
+ o.frequency.exponentialRampToValueAtTime(92,t+.16);
+ var g=AC.createGain();g.gain.setValueAtTime(0,t);
+ g.gain.linearRampToValueAtTime(.014,t+.03);
+ g.gain.linearRampToValueAtTime(.004,t+.09);
+ g.gain.linearRampToValueAtTime(.011,t+.13);
+ g.gain.exponentialRampToValueAtTime(.0001,t+.24);
+ var f=AC.createBiquadFilter();f.type='lowpass';f.frequency.value=520;
+ o.connect(f);f.connect(g);
+ if(AC.createStereoPanner){var p=AC.createStereoPanner();p.pan.value=-.35;
+  g.connect(p);p.connect(masterGain);}else g.connect(masterGain);
+ o.start(t);o.stop(t+.3);
+}
+function updateFrogs(dt){
+ frogForce=Math.max(0,frogForce-dt);
+ var want=(frogForce>0||((S.weather==='dry'||S.weather==='drizzle')&&
+  seasonWeight('winter')<.5&&lampFactor>.32))?1:0;
+ frogAmt=lerp(frogAmt,want,dt*.5);
+ frogRings.forEach(function(r){
+  var t=(elapsed*.32+r.ph)%1;
+  var s=.35+t*2.1;r.mesh.scale.set(s,1,s);
+  r.mesh.material.opacity=(1-t)*.34*frogAmt;
+ });
+ if(frogAmt>.45&&S.started){
+  frogTimer-=dt;
+  if(frogTimer<=0){frogTimer=3.5+Math.random()*6;playCroak();
+   if(Math.random()<.5)setTimeout(playCroak,340);}
+ }
+}
+function applyQualityExtras(){
+ if(motePoints)motePoints.geometry.setDrawRange(0,quality<.7?170:380);
+ if(fireflyPoints)fireflyPoints.geometry.setDrawRange(0,quality<.7?40:90);
+ fogMeshes.forEach(function(m,i){if(!LOWPOWER)m.visible=quality<.7?i<4:true;});
+}
+var audioPhaseTimer=0,lastBirdFactor=-1,dayAcc=0;
+function updateDaySeason(dt){
+ moteUniforms.uTime.value=elapsed;
+ fireflyUniforms.uTime.value=elapsed;
+ skyMat.uniforms.uTime.value=elapsed;
+ updateFlock(dt);updateDeer(dt);updateFrogs(dt);
+ dayAcc+=dt;
+ if(dayAcc<.08)return;
+ dt=dayAcc;dayAcc=0;
+ if(S.started&&!dayPaused)dayT=(dayT+dt/DAY_LEN)%1;
+ var target=dayTarget(dayT);
+ var k=1-Math.exp(-dt*1.5);
+ ['sunI','hemiI','sunGlow','expo','lamp','town','night','birds'].forEach(function(f){
+  dayCur[f]=lerp(dayCur[f],target[f],k);});
+ ['sun','hemiSky','hemiGnd','fog','zen','hor','sunCol'].forEach(function(f){
+  dayCur[f].lerp(target[f],k);});
+ dayCur.sunPos.lerp(target.sunPos,k);
+ applyDay(dayCur);
+ if(S.started&&seasonAuto&&seasonBlend>=1){
+  seasonTimer+=dt;
+  if(seasonTimer>SEASON_LEN){
+   var idx=SEASON_ORDER.indexOf(seasonTarget);
+   setSeason(SEASON_ORDER[(idx+1)%4]);
+  }
+ }
+ if(seasonBlend<1)seasonBlend=Math.min(1,seasonBlend+dt/16);
+ if(seasonBlend>=1)seasonCur=seasonTarget;
+ applySeason(seasonParams());
+ var ff=seasonWeight('summer')*smooth(.48,.85,lampFactor);
+ fireflyUniforms.uAmt.value=ff;
+ if(fireflyPoints)fireflyPoints.visible=ff>.02;
+ // phase-aware audio, nudged only when the bird factor actually moved
+ audioPhaseTimer-=dt;
+ if(audioPhaseTimer<=0){
+  audioPhaseTimer=1.6;
+  if(AC&&audioReady&&Math.abs(dayBird-lastBirdFactor)>.05){
+   lastBirdFactor=dayBird;updateAudioMix(2.5);
+  }
+  if(AC&&audioNodes.crickets){
+   var crick=nightFactor*(S.weather==='dry'||S.weather==='drizzle'?1:.22)*
+    (1-seasonWeight('winter'))*.0032;
+   setGain(audioNodes.crickets,crick,1.8);
+  }
+ }
+}
+
 // ---------- Quaternius CC0 dressing (retextured to the wet dusk palette) ----------
 function quatGeometry(data,group){
  var src=data.groups[group];if(!src)return null;
@@ -958,10 +1375,10 @@ function scatterTransforms(count,minD,maxD,sMin,sMax,yOff){
  return out;
 }
 (function quaterniusDressing(){
- var canopyMat=std({color:0x2b4533,roughness:.96,flatShading:true});
- var bushMat=std({color:0x243d2a,roughness:.98,flatShading:true});
- var mossMat=std({color:0x2c3e26,roughness:.97,flatShading:true});
- var mushroomMat=std({color:0xa86a4a,roughness:.7});
+ var canopyMat=regTint(std({color:0x243c2c,roughness:.96,flatShading:true}));
+ var bushMat=regTint(std({color:0x1d3323,roughness:.98,flatShading:true}));
+ var mossMat=regTint(std({color:0x24351f,roughness:.97,flatShading:true}));
+ var mushroomMat=std({color:0x8a5a40,roughness:.75});
  var creamMat=std({color:0xd8c9a8,roughness:.8});
  function load(name){return fetch('assets/models/'+name).then(function(r){
   if(!r.ok)throw new Error(name);return r.json();});}
@@ -976,11 +1393,11 @@ function scatterTransforms(count,minD,maxD,sMin,sMax,yOff){
  }).catch(function(e){console.warn('quat rock',e);});
  load('quat-bush.json').then(function(data){
   quatInstanced(data,{Green:bushMat},
-   scatterTransforms(LOWPOWER?12:32,13,40,.55,1.0,-.05));
+   scatterTransforms(LOWPOWER?10:26,14,42,.42,.78,-.14));
  }).catch(function(e){console.warn('quat bush',e);});
  load('quat-log.json').then(function(data){
   var spots=[[-6.8,1.8,.7],[-13.6,-1.2,2.2],[9.8,-7.6,1.1],[-2.5,12.6,2.8],[14.8,3.4,.3]];
-  var tr=spots.map(function(s){return[s[0],groundH(s[0],s[1])-.04,s[1],s[2],.7,1];});
+  var tr=spots.map(function(s){return[s[0],groundH(s[0],s[1])-.13,s[1],s[2],.56,1];});
   quatInstanced(data,{Wood:M.rusticWood,Green:mossMat,DarkGreen:bushMat,
    Mushroom_Top:mushroomMat,Mushroom_Bottom:creamMat},tr);
  }).catch(function(e){console.warn('quat log',e);});
@@ -1316,6 +1733,16 @@ function initAudio(){
   var humFilter=AC.createBiquadFilter();humFilter.type='lowpass';humFilter.frequency.value=220;
   humOsc.connect(humFilter);humFilter.connect(humGain);humGain.connect(masterGain);humOsc.start();
   audioNodes.hum={gain:humGain};
+  // night crickets, synthesized and kept far under the rain bed
+  var crOsc=AC.createOscillator();crOsc.type='sine';crOsc.frequency.value=4350;
+  var crGate=AC.createGain();crGate.gain.value=.5;
+  var crLfo=AC.createOscillator();crLfo.type='sine';crLfo.frequency.value=12.5;
+  var crLfoGain=AC.createGain();crLfoGain.gain.value=.5;
+  crLfo.connect(crLfoGain);crLfoGain.connect(crGate.gain);
+  var crLevel=AC.createGain();crLevel.gain.value=0;
+  crOsc.connect(crGate);crGate.connect(crLevel);crLevel.connect(masterGain);
+  crOsc.start();crLfo.start();
+  audioNodes.crickets={gain:crLevel};
   var order=['rainA','rainB','drips','stream','thunder','tin','birds'];
   var chain=Promise.resolve();
   order.forEach(function(k){
@@ -1346,7 +1773,11 @@ var AUDIO_MIX={
 function updateAudioMix(tc){
  if(!AC||!audioReady)return;
  var m=AUDIO_MIX[S.weather]||AUDIO_MIX.steady;
- ['rainA','rainB','tin','drips','stream','birds'].forEach(function(k){setGain(audioNodes[k],m[k],tc);});
+ ['rainA','rainB','tin','drips','stream'].forEach(function(k){setGain(audioNodes[k],m[k],tc);});
+ var birdGain=m.birds*(0.25+0.75*dayBird)+
+  (S.weather==='dry'||S.weather==='drizzle'?dayBird*.10:dayBird*.015);
+ birdGain=Math.min(.22,birdGain)*(1-.7*seasonWeight('winter'));
+ setGain(audioNodes.birds,birdGain,tc);
  if(audioNodes.rainA&&audioNodes.rainA.filter)
   audioNodes.rainA.filter.frequency.setTargetAtTime(m.rainAF,AC.currentTime,tc||1.2);
  if(audioNodes.rainB&&audioNodes.rainB.filter)
@@ -1423,7 +1854,8 @@ function refreshHUD(){
  $('townBar').style.width=clamp(S.soldL/2000*100,0,100)+'%';
  var w=WEATHERS[S.weather];
  $('weatherLine').textContent=w.name+' · '+collectRate().toFixed(1)+' L/s in · next: '+
-  WEATHERS[S.nextWeather].name.toLowerCase()+' in '+Math.ceil(S.weatherT)+'s';
+  WEATHERS[S.nextWeather].name.toLowerCase()+' in '+Math.ceil(S.weatherT)+'s · '+
+  phaseName(dayT).toLowerCase()+', '+SEASONS[seasonTarget].name.toLowerCase();
  var bn=bottleneck();
  $('objective').textContent=bn||(S.soldL<2000?
   'Town reservoir: '+fmt(S.soldL)+' / 2,000 L delivered.':'The town reservoir is full. Keep the rain coming.');
@@ -1539,7 +1971,7 @@ function showPanel(html){var c=$('credits');c.innerHTML=html;c.style.display='bl
 $('creditsBtn').addEventListener('click',function(){
  var c=$('credits');
  if(c.style.display==='block'){c.style.display='none';return;}
- showPanel('<h2>RAINWORKS · BUILD R2</h2>'+
+ showPanel('<h2>RAINWORKS · BUILD R3</h2>'+
  '<p>A calm rainwater factory. Collectors catch the rain, reservoirs store it, the filter raises its grade, '+
  'the bottler seals 20 L barrels and the belt carries them to the dock. Deliver 2,000 L to refill the town reservoir. '+
  'Press Build (or B) to place collectors, storage bins and belt segments on the terrace slots; barrels route through your segments.</p>'+
@@ -1566,6 +1998,12 @@ $('creditsBtn').addEventListener('click',function(){
  'valley mist, gentle in-cloud lightning glow, a rainbow and birdsong when rain breaks, and wet sheen that '+
  'dries slowly after rain. Puddle reflections remain a fresnel sky approximation rather than true planar '+
  'reflection, chosen to protect frame rate.</p>'+
+ '<p><b>R3, atmosphere round 2</b>: a slow nine-minute day from dawn mist through grey afternoon and the '+
+ 'dusk hero light to night lamps, stars and moon, with town lights and windows answering the hour; seasons '+
+ 'drifting by (spring pollen, summer fireflies, autumn leaves, winter sleet and frozen pond edges); birds '+
+ 'crossing the valley at dawn, deer at the treeline, frogs by the pond after rain, dawn birdsong and the '+
+ 'faintest night crickets under the rain. The Test panel jumps to any hour, season or creature. Wildlife '+
+ 'is procedural silhouette work, no new recordings or models this round, so the rain mix is exactly as loved.</p>'+
  '<p>Keys: drag to orbit, scroll to zoom, B build, R rotate piece, Esc cancel, M mute, G dev panel, H hide HUD.</p>'+
  '<button class="tbtn" onclick="document.getElementById(\'credits\').style.display=\'none\'">Close</button>');
 });
@@ -1623,9 +2061,34 @@ function toggleGod(){
   '<button data-a="fill">Fill reservoir</button><button data-a="overflow">Trigger overflow</button><br>'+
   '<button data-a="money">Grant $500</button><button data-a="barrel">Spawn barrel</button><br>'+
   '<button data-a="town">Town goal +500 L</button><button data-a="thunder">Thunder</button><br>'+
-  '<button data-a="speed">Speed x'+S.speed+'</button>';
+  '<button data-a="speed">Speed x'+S.speed+'</button>'+
+  '<div class="gsec">TIME OF DAY</div>'+
+  '<button data-day="0">Dawn</button><button data-day="0.16">Morning</button>'+
+  '<button data-day="0.36">Afternoon</button><br>'+
+  '<button data-day="0.56">Dusk</button><button data-day="0.76">Night</button>'+
+  '<button data-a="pauseday">'+(dayPaused?'Resume cycle':'Pause cycle')+'</button>'+
+  '<div class="gsec">SEASON</div>'+
+  '<button data-season="spring">Spring</button><button data-season="summer">Summer</button><br>'+
+  '<button data-season="autumn">Autumn</button><button data-season="winter">Winter</button>'+
+  '<button data-a="seasonauto">Season: '+(seasonAuto?'auto':'held')+'</button>'+
+  '<div class="gsec">WILDLIFE</div>'+
+  '<button data-wild="birds">Bird flock</button><button data-wild="deer">Deer</button><br>'+
+  '<button data-wild="frogs">Frogs</button><button data-wild="fireflies">Fireflies</button>';
  g.querySelectorAll('button').forEach(function(b){b.addEventListener('click',function(){
   if(b.dataset.w)setWeather(b.dataset.w);
+  else if(b.dataset.day!==undefined){initAudio();setDay(parseFloat(b.dataset.day));}
+  else if(b.dataset.season)setSeason(b.dataset.season);
+  else if(b.dataset.wild==='birds'){triggerBirds();toast('A flock crosses the valley.');}
+  else if(b.dataset.wild==='deer'){triggerDeer();toast('Deer at the treeline, in no hurry.');}
+  else if(b.dataset.wild==='frogs'){initAudio();frogForce=25;toast('Frogs by the pond. Listen low.');}
+  else if(b.dataset.wild==='fireflies'){setSeason('summer');setDay(.62,'Dusk');
+   toast('Summer dusk: fireflies over the ferns.');}
+  else if(b.dataset.a==='pauseday'){dayPaused=!dayPaused;
+   b.textContent=dayPaused?'Resume cycle':'Pause cycle';
+   toast(dayPaused?'The day holds still at '+phaseName(dayT).toLowerCase()+'.':'The day turns again.');}
+  else if(b.dataset.a==='seasonauto'){seasonAuto=!seasonAuto;seasonTimer=0;
+   b.textContent='Season: '+(seasonAuto?'auto':'held');
+   toast(seasonAuto?'Seasons drift on their own again.':'Season held at '+SEASONS[seasonTarget].name.toLowerCase()+'.');}
   else if(b.dataset.a==='money'){S.money+=500;refreshHUD();}
   else if(b.dataset.a==='fill'){S.stored=capacity();refreshHUD();}
   else if(b.dataset.a==='thunder'){initAudio();playThunder();}
@@ -1676,7 +2139,7 @@ function tick(now){
   if(fpsTimer>2.5){
    var fps=fpsN/Math.max(fpsAcc,.001);
    $('fps').textContent=fps.toFixed(0)+' fps · q'+quality.toFixed(2);
-   if(fps<34&&quality>.55){quality=Math.max(.55,quality-.18);resize();}
+   if(fps<34&&quality>.55){quality=Math.max(.55,quality-.18);resize();applyQualityExtras();}
    fpsAcc=0;fpsN=0;fpsTimer=0;
   }
   if(S.started){
@@ -1706,9 +2169,9 @@ function tick(now){
   rainAmt=lerp(rainAmt,w.rain,rawDt*.5);
   fogD=lerp(fogD,w.fog,rawDt*.5);
   scene.fog.density=fogD;
-  rainUniforms.uTime.value=elapsed;rainUniforms.uAmount.value=rainAmt;
+  rainUniforms.uTime.value=elapsed;rainUniforms.uAmount.value=rainAmt*sleetF;
   rainUniforms.uSlant.value=.1+Math.sin(elapsed*.23)*.07;
-  splashUniforms.uTime.value=elapsed;splashUniforms.uRain.value=rainAmt;
+  splashUniforms.uTime.value=elapsed;splashUniforms.uRain.value=rainAmt*sleetF;
   // wet sheen: surfaces soak quickly, dry slowly once rain breaks
   wetness=clamp(wetness+(rainAmt>.12?rawDt*.22:-rawDt*.011),0,1);
   if(terrainMat)terrainMat.roughness=lerp(.82,.5,wetness);
@@ -1736,7 +2199,7 @@ function tick(now){
    flash=Math.max(0,Math.sin(flashT*2.6))*Math.exp(-flashT*1.5)*.34;
    if(flashT>2.6){flashT=-1;flash=0;}}
   skyMat.uniforms.uFlash.value=flash;
-  hemi.intensity=.85+flash*.55;
+  hemi.intensity=dayHemiI+flash*.55;
   if(thunderAt>0&&elapsed>=thunderAt){thunderAt=-1;playThunder();}
   // storage-bin lamps glow amber when storage is full
   var storageFull=S.stored>=capacity()-.5;
@@ -1751,8 +2214,10 @@ function tick(now){
    tw.mesh.scale.y=h;tw.mesh.position.y=.18+h/2;});
   if(filterWater)filterWater.scale.y=.35+frac*.65;
   // lamp flicker, barely-there
-  cabinGlow.intensity=54+Math.sin(elapsed*7.3)*1.6+Math.sin(elapsed*13.7)*1.1;
+  cabinGlow.intensity=cabinBase+Math.sin(elapsed*7.3)*1.6+Math.sin(elapsed*13.7)*1.1;
+  dockGlow.intensity=dockBase+Math.sin(elapsed*6.1+2)*.9;
   if(audioNodes.hum)setGain(audioNodes.hum,barrels.length?.012:.004,.4);
+  updateDaySeason(rawDt);
   if(cam.drift&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)cam.az+=rawDt*.016;
   applyCam();
   if(++frameN%24===0)renderer.shadowMap.needsUpdate=true;
@@ -1784,6 +2249,15 @@ window.__rainworks={state:function(){return S;},buy:function(id){
  build:function(on){setBuildMode(on);},tool:function(t){setTool(t);},
  atmo:function(){return{wetness:+wetness.toFixed(3),rainbow:+rainbowAmt.toFixed(3),
   flash:+skyMat.uniforms.uFlash.value.toFixed(3),routeLen:+cachedRouteLen.toFixed(2)};},
+ setDay:setDay,setSeason:setSeason,pauseDay:function(v){dayPaused=!!v;},
+ dayInfo:function(){return{t:+dayT.toFixed(3),phase:phaseName(dayT),paused:dayPaused,
+  season:seasonTarget,seasonBlend:+seasonBlend.toFixed(2),lamp:+lampFactor.toFixed(2),
+  night:+nightFactor.toFixed(2),birds:+dayBird.toFixed(2),
+  flock:flock.active,deer:deer.active,frogs:+frogAmt.toFixed(2),
+  fireflies:+fireflyUniforms.uAmt.value.toFixed(2)};},
+ wildlife:function(kind){if(kind==='birds')triggerBirds();
+  else if(kind==='deer')triggerDeer();
+  else if(kind==='frogs')frogForce=25;},
  audioMix:function(){var o={ready:audioReady,ctx:AC?AC.state:'none'};
   ['rainA','rainB','tin','drips','stream','birds'].forEach(function(k){
    o[k]=audioNodes[k]?+audioNodes[k].gain.gain.value.toFixed(3):null;});return o;}};

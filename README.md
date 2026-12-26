@@ -17,6 +17,8 @@ Play: https://mattmac02.github.io/rainworks/
 
 Built atmosphere-first and peaceful: layered recorded rain, drips, stream and gentle distant thunder; domain-warped ridged-noise terrain with slope masking; instanced foliage scattering; layered volumetric fog with curl-noise drift; Gerstner-wave water with Beer's-law depth color; Rayleigh-scattering dusk sky; emissive cabin and string lights; bevelled procedural machines with sourced PBR textures; ACES tone mapping and gentle color grading.
 
+Atmosphere round 2: slow nine-minute day cycle (dawn mist to night lamps), drifting seasons (spring pollen, summer fireflies, autumn leaves, winter sleet), quiet wildlife (dawn bird flocks, deer at the treeline, frogs after rain), all triggerable from the master Test panel.
+
 ## Controls
 
 - Drag to orbit, scroll to zoom.
@@ -26,4 +28,4 @@ Built atmosphere-first and peaceful: layered recorded rain, drips, stream and ge
 - Build palette places collectors, storage bins and belt segments on terrace slots; rotate, move and sell placed pieces.
 - Master Test button opens an event panel to trigger weather, storm, dry spell/rainbow, overflow and other states for testing.
 
-BUILD R2. Asset and sound provenance in [SOURCES.md](SOURCES.md).
+BUILD R3. Asset and sound provenance in [SOURCES.md](SOURCES.md).
