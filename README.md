@@ -1,2 +1,27 @@
-# rainworks
-RAINWORKS - a calm rainwater collection factory game. Collect rain, filter and store water, move barrels on conveyor belts, sell and upgrade.
+# RAINWORKS
+
+A calm rainwater collection factory game. Collect rain on a terraced, pine-covered hillside at dusk, store and filter the water, seal it into barrels, run them down a conveyor belt to the dock, sell, and upgrade the works.
+
+Play: https://mattmac02.github.io/rainworks/
+
+## The loop
+
+1. Rain falls at varying rates: drizzle, steady, downpour, dry spells, with a forecast.
+2. Collectors catch it and fill the reservoir. Overflow during storms is wasted rain.
+3. The filter raises water quality grades, which sell for more.
+4. The bottler seals barrels, the conveyor carries them to the loading dock, and sales earn money.
+5. Spend on five upgrade lines: collectors, storage, filter, bottler, belt. Up to four units of a machine, then further purchases visibly evolve units one by one.
+6. Long goal: refill the town reservoir.
+
+## Atmosphere
+
+Built atmosphere-first and peaceful: layered recorded rain, drips, stream and gentle distant thunder; domain-warped ridged-noise terrain with slope masking; instanced foliage scattering; layered volumetric fog with curl-noise drift; Gerstner-wave water with Beer's-law depth color; Rayleigh-scattering dusk sky; emissive cabin and string lights; bevelled procedural machines with sourced PBR textures; ACES tone mapping and gentle color grading.
+
+## Controls
+
+- Drag to orbit, scroll to zoom.
+- Click Begin to start (sound starts on that gesture; mute/volume in the HUD).
+- G or `?god=1` opens the god panel for testing weather, money and speed.
+- Progress saves via copyable save codes.
+
+BUILD R1. Asset and sound provenance in [SOURCES.md](SOURCES.md).
