@@ -25,6 +25,8 @@ Bigger factory: three unlockable terraces (Lower Dock, Upper Ridge, West Works) 
 
 Contracts and economy: town contract board with bonus pay for graded deliveries, prices that move with town need and weather, a dock hold for sell timing, and valley lights that relight as the town reservoir fills.
 
+Paper ledger UI: cream ledger cards, ink stamps, wax seal, paper-tag buttons, Zilla Slab + Inter type throughout.
+
 ## Controls
 
 - Drag to orbit, scroll to zoom.
@@ -34,4 +36,4 @@ Contracts and economy: town contract board with bonus pay for graded deliveries,
 - Build palette places collectors, storage bins and belt segments on terrace slots; rotate, move and sell placed pieces.
 - Master Test button opens an event panel to trigger weather, storm, dry spell/rainbow, overflow and other states for testing.
 
-BUILD R6. Asset and sound provenance in [SOURCES.md](SOURCES.md).
+BUILD R7. Asset and sound provenance in [SOURCES.md](SOURCES.md).
