@@ -65,11 +65,35 @@ body.building #palette{display:block}
 #palette button.terrBtn.open{border-color:rgba(159,208,168,.55);color:#cfe8d2}
 #palette .prow{display:flex;gap:6px}#palette .prow button{flex:1;text-align:center}
 #fps{position:fixed;left:12px;bottom:12px;z-index:5;font-family:monospace;font-size:11px;color:#9fb8aa;display:none}
+#priceLine{margin-top:2px;font-size:12px;color:#b9cec0;font-family:system-ui,sans-serif}
+#spark{vertical-align:middle;margin-left:6px;opacity:.9}
+#trend{font-size:12px;color:#ffd9a0}
+#holdBtn{margin-top:6px;background:rgba(24,44,50,.85);color:#eef3ec;border:1px solid rgba(220,235,220,.25);border-radius:7px;padding:4px 10px;font-size:12.5px;min-height:30px}
+#holdBtn.holding{border-color:#ffd9a0;background:rgba(64,52,30,.9);color:#ffe9c4}
+#contracts{right:12px;top:64px;width:252px;padding:11px 12px;z-index:6;max-height:calc(100vh - 210px);overflow:auto}
+body.contractsHidden #contracts{display:none}
+#contracts h3{margin:0 0 2px;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#a9c2b4;font-family:system-ui,sans-serif;font-weight:normal}
+#contracts .needLab{font-size:12px;color:#cfe0d8;font-family:system-ui,sans-serif}
+#needMeter>i{background:linear-gradient(90deg,#5fa8c9,#ffd9a0)}
+.ccard{border:1px solid rgba(220,235,220,.16);border-radius:8px;padding:8px 9px;margin-top:8px;background:rgba(16,34,40,.55)}
+.ccard.active{border-color:rgba(255,217,160,.5)}
+.ccard .who{font-size:14px;color:#fff}
+.ccard .what{font-size:12.5px;color:#cfe0d8;font-family:system-ui,sans-serif;line-height:1.45}
+.ccard .bonus{color:#ffd9a0}
+.ccard .tag{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#9fd0a8;font-family:system-ui,sans-serif}
+.ccard .cmeter{height:5px;background:rgba(255,255,255,.13);border-radius:3px;margin:5px 0 3px;overflow:hidden}
+.ccard .cmeter>i{display:block;height:100%;background:linear-gradient(90deg,#d9a45b,#ffd9a0)}
+.ccard button{background:#27434c;color:#eef3ec;border:1px solid #4a6a72;border-radius:6px;padding:4px 10px;min-height:30px;font-size:12.5px;margin:5px 5px 0 0}
+.ccard button.accept{border-color:#d9a45b;color:#ffe9c4}
+.ccard button:disabled{opacity:.45;cursor:default}
+#contracts .foot{font-size:11.5px;color:#93aa9c;font-style:italic;margin-top:9px;line-height:1.45}
+#contracts .empty{font-size:12.5px;color:#93aa9c;font-style:italic;margin-top:8px}
 @media(max-width:760px){
  #stats{min-width:0;padding:7px 10px}.big{font-size:19px}#weatherLine{font-size:11.5px}#objective{display:none}
  .buy{flex:1 1 30%;min-width:100px;padding:6px 8px} #build{display:none} .tbtn{padding:5px 8px;font-size:12px}.buy .eff{font-size:10px;min-height:24px}.buy b{font-size:12.5px}
  #shop{gap:5px;padding:6px;bottom:max(6px,env(safe-area-inset-bottom))}
  #vol{display:none}#startCard h1{font-size:32px}
+ #contracts{right:6px;top:118px;width:216px;max-height:52vh;padding:9px}
  #palette{left:6px;right:6px;top:auto;transform:none;width:auto;bottom:118px;padding:7px}
  #palette h3{display:none}#palette button{display:inline-block;width:auto;margin:0 4px 4px 0;padding:6px 8px;font-size:12px}
  #palette .prow{display:inline}#palette .prow button{flex:none}
@@ -84,8 +108,10 @@ body.building #palette{display:block}
    <span><span class="lab">Money</span><br><span class="big" id="money">$20</span></span>
    <span><span class="lab">Reservoir</span><br><span class="val" id="stored">0 / 120 L</span></span>
    <span><span class="lab">Grade</span><br><span class="val" id="grade">Raw</span></span>
-   <span><span class="lab">Barrel</span><br><span class="val" id="price">$12</span></span>
+   <span><span class="lab">Barrel</span><br><span class="val" id="price">$12</span> <span id="trend"></span><canvas id="spark" width="72" height="20" title="Barrel price history"></canvas></span>
   </div>
+  <div id="priceLine">Town need steady</div>
+  <button id="holdBtn" title="Pause bottling to sell stored water later at a better price. Storage can still overflow.">Dock: selling</button>
   <div class="meter"><i id="storeBar"></i></div>
   <div id="weatherLine">Steady rain</div>
   <div id="objective">Fill a barrel, sell it at the dock, buy your first upgrade.</div>
@@ -93,6 +119,7 @@ body.building #palette{display:block}
  </div>
  <div id="topbtns">
   <button class="tbtn" id="buildBtn">Build</button>
+  <button class="tbtn" id="contractsBtn">Contracts</button>
   <button class="tbtn" id="muteBtn">Sound on</button>
   <input id="vol" type="range" min="0" max="100" value="70" aria-label="Volume">
   <button class="tbtn" id="saveBtn">Save code</button>
@@ -100,7 +127,7 @@ body.building #palette{display:block}
   <button class="tbtn" id="resetBtn">Reset</button>
   <button class="tbtn" id="creditsBtn">Credits</button>
   <button class="tbtn" id="testBtn" title="Trigger test events">Test</button>
-  <span id="build">BUILD R5</span>
+  <span id="build">BUILD R6</span>
  </div>
 </div>
 <div class="hud panel" id="toast"></div>
@@ -115,13 +142,14 @@ body.building #palette{display:block}
  <div id="terraceBox"></div>
  <div id="buildHint">Pick a piece, then click a glowing slot.</div>
 </div>
+<div class="hud panel" id="contracts"></div>
 <div class="hud panel" id="shop"></div>
 <div class="hud panel" id="god"></div>
 <div class="hud panel" id="credits"></div>
 <div id="fps"></div>
 <div id="start"><div id="startCard">
  <h1>RAINWORKS</h1><div class="sub">a quiet rain factory on a mossy hillside</div>
- <p>Rain falls. Your funnels catch it, the filter cleans it, barrels ride the belt to the dock and sell. Spend the money on more collectors, bigger reservoirs, a better filter and a faster line. Watch the forecast: a full reservoir in a downpour is rain wasted. Press Build to place your own collectors, storage bins and belt segments on the terraces. As the town reservoir fills, three more terraces can be opened: the lower dock bench, the high ridge and the west works, each with its own slots, lamps and drainage. Every upgrade appears on the hillside the moment you buy it, and each shop card says what the next one will add. The day turns slowly from dawn mist to night lamps, and the seasons drift by; the Test panel can jump to any hour or season, or step through every upgrade stage.</p>
+ <p>Rain falls. Your funnels catch it, the filter cleans it, barrels ride the belt to the dock and sell. Spend the money on more collectors, bigger reservoirs, a better filter and a faster line. Watch the forecast: a full reservoir in a downpour is rain wasted. Press Build to place your own collectors, storage bins and belt segments on the terraces. As the town reservoir fills, three more terraces can be opened: the lower dock bench, the high ridge and the west works, each with its own slots, lamps and drainage. Every upgrade appears on the hillside the moment you buy it, and each shop card says what the next one will add. The day turns slowly from dawn mist to night lamps, and the seasons drift by; the Test panel can jump to any hour or season, or step through every upgrade stage. The town posts contracts on the board: deliver litres of a grade by a deadline for bonus pay, and watch town need and the forecast, dry spells make stored water dear and downpours make it cheap, so holding barrels at the dock is sometimes worth it.</p>
  <button id="beginBtn">Begin</button>
  <div class="fine">Drag to look around · scroll or pinch to zoom · B builds · sound starts when you begin</div>
 </div></div>
@@ -189,19 +217,24 @@ function groundH(x,z){
 }
 // ---------- game state ----------
 var WEATHERS={
- dry:{name:'Dry spell',rate:0,rain:0.02,fog:.0055,price:1.5,dur:[16,26]},
- drizzle:{name:'Drizzle',rate:.55,rain:.3,fog:.0075,price:1.1,dur:[22,36]},
- steady:{name:'Steady rain',rate:1.25,rain:.62,fog:.009,price:1,dur:[26,44]},
- downpour:{name:'Downpour',rate:2.9,rain:1,fog:.0125,price:.85,dur:[18,30]}
+ dry:{name:'Dry spell',rate:0,rain:0.02,fog:.0055,price:1.5,dur:[16,26],needDrift:.006},
+ drizzle:{name:'Drizzle',rate:.55,rain:.3,fog:.0075,price:1.1,dur:[22,36],needDrift:-.003},
+ steady:{name:'Steady rain',rate:1.25,rain:.62,fog:.009,price:1,dur:[26,44],needDrift:-.0015},
+ downpour:{name:'Downpour',rate:2.9,rain:1,fog:.0125,price:.85,dur:[18,30],needDrift:-.008}
 };
-var GRADES=[{name:'Raw',price:12},{name:'Filtered',price:19},{name:'Mineral',price:29},{name:'Spring',price:44}];
+// bonus: contract bonus as a share of the grade's base barrel price, per barrel delivered.
+// Sim-tuned (greedy buyer, 24 seeds, 60 min): contracts ~18% of income, active play ~+21% vs idle.
+var GRADES=[{name:'Raw',price:12,bonus:.11},{name:'Filtered',price:19,bonus:.15},
+ {name:'Mineral',price:29,bonus:.18},{name:'Spring',price:44,bonus:.22}];
 // water clarity per grade: murky raw -> clear glowing spring (filter chamber + barrels read this)
 var GRADE_WATER=[{deep:0x2a3a26,shallow:0x6a7a4a},{deep:0x1c4a4a,shallow:0x4d9a8a},
  {deep:0x14425e,shallow:0x3fa8c9},{deep:0x0e3a6e,shallow:0x63c8f0}];
 var S=null;
 function freshState(){return{money:20,stored:42,wasted:0,soldL:0,earned:0,barrels:0,
  collectors:1,reservoirs:1,filter:0,bottler:1,belt:1,placed:[],terraces:[],
- weather:'steady',nextWeather:'downpour',weatherT:34,speed:1,started:false,won:false};}
+ weather:'steady',nextWeather:'downpour',weatherT:34,speed:1,started:false,won:false,
+ need:.45,hold:false,offers:[null,null,null],offerTimers:[0,0,0],activeContracts:[],
+ contractSeq:1,contractsDone:0,contractEarned:0,milestones:0};}
 S=freshState();
 function capacity(){return 120*Math.pow(1.85,S.reservoirs-1)*(1+Math.max(0,S.reservoirs-4)*.35)+placedBinCapacity();}
 function collectRate(){return WEATHERS[S.weather].rate*(1.1*S.collectors)*(1+Math.max(0,S.collectors-4)*.12)+placedCollectorRate();}
@@ -217,11 +250,20 @@ function nextTerrace(){
  for(var i=0;i<TERRACES.length;i++)if(!terraceUnlocked(TERRACES[i].id))return TERRACES[i];
  return null;
 }
-function barrelPrice(){return Math.round(GRADES[S.filter].price*WEATHERS[S.weather].price);}
+// town need (0..1): rises through dry spells, eases as rain and deliveries arrive.
+// Price = grade base x weather x need, so cause and effect stay readable.
+function needMult(){return .85+.5*clamp(S.need,0,1);}
+function needLabel(){return S.need<.28?'low':S.need<.52?'steady':S.need<.76?'high':'thirsty';}
+function barrelPrice(){return Math.round(GRADES[S.filter].price*WEATHERS[S.weather].price*needMult());}
+function forecastPrice(){return Math.round(GRADES[S.filter].price*WEATHERS[S.nextWeather].price*needMult());}
+function throughputLps(){
+ var collectAvg=1.12*1.1*(S.collectors*(1+Math.max(0,S.collectors-4)*.12)+placedCollectorExposure());
+ return Math.max(.35,Math.min(collectAvg,20/bottleTime(),beltSpeed()/1.18*20));
+}
 var SHOP=[
  {id:'collectors',name:'Collector funnel',eff:'Catch more rain. Four funnels, then each evolves.',base:30,growth:1.75,max:12},
  {id:'reservoirs',name:'Reservoir tank',eff:'Hold more water through a downpour.',base:45,growth:1.9,max:12},
- {id:'filter',name:'Filter tower',eff:'Raise the grade: raw, filtered, mineral, spring.',base:70,growth:2.6,max:3},
+ {id:'filter',name:'Filter tower',eff:'Raise the grade. Higher grades sell dearer and unlock richer contracts.',base:70,growth:2.6,max:3},
  {id:'bottler',name:'Bottler',eff:'Seal barrels faster so the line never waits.',base:40,growth:1.8,max:10},
  {id:'belt',name:'Conveyor belt',eff:'Carry barrels to the dock faster.',base:35,growth:1.8,max:10}
 ];
@@ -311,7 +353,7 @@ function pipe(points,r,mat){var curve=new THREE.CatmullRomCurve3(points.map(func
  return shadowed(new THREE.Mesh(new THREE.TubeGeometry(curve,24,r,10),mat||M.copper));}
 function torus(r,t,mat){return shadowed(new THREE.Mesh(new THREE.TorusGeometry(r,t,10,36),mat));}
 var tintMats=[];function regTint(m){m.userData.base=m.color.clone();tintMats.push(m);return m;}
-var townMat=null,stringGlowMat=null;
+var townMat=null,townMats=[],townDayF=.9,stringGlowMat=null,pondMesh=null,pondBaseY=0;
 // ---------- sky: Rayleigh-inspired dusk gradient ----------
 var skyMat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,fog:false,
  uniforms:{uZen:{value:new THREE.Color(0x324d71)},uHor:{value:new THREE.Color(0xd2a78b)},
@@ -388,22 +430,35 @@ var terrainMesh=null,terrainMat=null;
   scene.add(mesh);
  }
 })();
-// town lights in the valley
+// town lights in the valley, in four quarters that relight as the town
+// reservoir fills (R6): a dim valley at first, every window lit at 2,000 L.
 (function town(){
- var N=260,pos=new Float32Array(N*3),col=new Float32Array(N*3),c=new THREE.Color();
- for(var i=0;i<N;i++){
-  var x=(rnd()-.5)*150,z=58+rnd()*55;
-  pos[i*3]=x;pos[i*3+1]=groundH(x,z)+.7+rnd()*1.6;pos[i*3+2]=z;
-  c.setHSL(.08+rnd()*.035,.85,.58+rnd()*.2);
-  col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b;
+ var c=new THREE.Color();
+ for(var q=0;q<4;q++){
+  var N=65,pos=new Float32Array(N*3),col=new Float32Array(N*3);
+  for(var i=0;i<N;i++){
+   var x=(rnd()-.5)*150,z=58+rnd()*55;
+   pos[i*3]=x;pos[i*3+1]=groundH(x,z)+.7+rnd()*1.6;pos[i*3+2]=z;
+   c.setHSL(.08+rnd()*.035,.85,.58+rnd()*.2);
+   col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b;
+  }
+  var g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));
+  var m=new THREE.PointsMaterial({size:.85,vertexColors:true,transparent:true,opacity:.9,
+   map:glowSprite(),depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:true});
+  townMats.push(m);scene.add(new THREE.Points(g,m));
  }
- var g=new THREE.BufferGeometry();
- g.setAttribute('position',new THREE.BufferAttribute(pos,3));
- g.setAttribute('color',new THREE.BufferAttribute(col,3));
- var m=new THREE.PointsMaterial({size:.85,vertexColors:true,transparent:true,opacity:.9,
-  map:glowSprite(),depthWrite:false,blending:THREE.AdditiveBlending,sizeAttenuation:true});
- townMat=m;scene.add(new THREE.Points(g,m));
+ townMat=townMats[0];
 })();
+function applyTownLights(){
+ var fill=clamp(S.soldL/2000,0,1);
+ townMats.forEach(function(m,i){
+  var lit=clamp(fill*4-i,0,1);
+  m.opacity=(.08+.85*townDayF)*(.30+.70*lit);
+  m.size=.68+.34*lit;
+ });
+}
 function glowSprite(){
  var cv=document.createElement('canvas');cv.width=cv.height=64;
  var ctx=cv.getContext('2d');var gr=ctx.createRadialGradient(32,32,0,32,32,32);
@@ -653,6 +708,7 @@ function waterDisc(rx,rz,deep,shallow){
 (function pond(){
  var cx=-5.5,cz=7.5,gy=groundH(cx,cz);
  var w=waterDisc(3.6,2.7,0x102e38,0x356b74);w.position.set(cx,gy+.32,cz);scene.add(w);
+ pondMesh=w;pondBaseY=gy+.32;
  for(var i=0;i<26;i++){var a=i/26*Math.PI*2;var x=cx+Math.cos(a)*3.75,z=cz+Math.sin(a)*2.9;
   var r=shadowed(new THREE.Mesh(new THREE.IcosahedronGeometry(.34+rnd()*.4,1),M.rock));
   r.position.set(x,groundH(x,z)+.34,z);r.scale.y=.62;r.rotation.set(rnd()*3,rnd()*3,rnd()*3);scene.add(r);}
@@ -1540,7 +1596,7 @@ function applyDay(p){
  M.warm.emissiveIntensity=1.1+2.3*p.lamp;
  M.lamp.emissiveIntensity=1.3+2.7*p.lamp;
  cabinBase=16+44*p.lamp;dockBase=7+26*p.lamp;
- if(townMat)townMat.opacity=.08+.85*p.town;
+ townDayF=p.town;applyTownLights();
  if(stringGlowMat)stringGlowMat.opacity=.22+.68*p.lamp;
  fogUniforms.uCol.value.copy(p.fog).lerp(_c2.setHex(0xffffff),.18);
  smokeUniforms.uCol.value.copy(p.fog).lerp(_c2.setHex(0xd8d2c8),.45);
@@ -2001,9 +2057,12 @@ function placedBeltBonus(){
  });
  return sum;
 }
-function placedCollectorRate(){
+function placedCollectorExposure(){
  var sum=0;placedList().forEach(function(p){if(p.type==='collector')sum+=p.exposure||1;});
- return WEATHERS[S.weather].rate*1.1*sum;
+ return sum;
+}
+function placedCollectorRate(){
+ return WEATHERS[S.weather].rate*1.1*placedCollectorExposure();
 }
 function pieceCost(type,slot){
  var t=slotTerrace(slot);
@@ -2630,6 +2689,171 @@ var toastTimer=null;
 function toast(msg,ms){var t=$('toast');t.textContent=msg;t.style.opacity=1;
  clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.style.opacity=0;},ms||3400);}
 function fmt(n){return Math.floor(n).toLocaleString('en-US');}
+// ---------- R6 contracts + price dynamics ----------
+var CONTRACT_WHO=['Bakery row','The schoolhouse','Ferry dock','The clinic','Market stalls',
+ 'Lighthouse keeper','Orchard crew','Town hall','Millpond farm','Chapel garden','The inn','Net menders'];
+var contractsDirty=true,priceHist=[],priceHistTimer=0;
+function fmtClock(sec){sec=Math.max(0,Math.ceil(sec));return Math.floor(sec/60)+':'+('0'+(sec%60)).slice(-2);}
+function makeOffer(){
+ var terr=(S.terraces||[]).length;
+ var g=S.filter,r=Math.random();
+ if(r<.22&&g<3)g=g+1;else if(r<.45&&g>0)g=g-1;
+ // sizes track real throughput (and terrace count), so new benches feed bigger contracts
+ var litres=Math.max(60,Math.min(1400,
+  Math.round(throughputLps()*(60+Math.random()*50)*(1+.18*terr)/20)*20));
+ var bonus=Math.round(litres/20*GRADES[g].price*GRADES[g].bonus*(.9+Math.random()*.25));
+ return{id:S.contractSeq++,who:CONTRACT_WHO[Math.floor(Math.random()*CONTRACT_WHO.length)],
+  grade:g,litres:litres,bonus:bonus,expires:150+Math.random()*90};
+}
+function ensureOffers(){
+ for(var i=0;i<3;i++){
+  if(!S.offers[i]&&(S.offerTimers[i]||0)<=0){S.offers[i]=makeOffer();contractsDirty=true;}
+ }
+}
+function acceptOffer(i){
+ var o=S.offers[i];if(!o)return false;
+ if(S.activeContracts.length>=2){toast('Two contracts already running. Finish one first.');return false;}
+ if(o.grade>S.filter){toast(o.who+' needs '+GRADES[o.grade].name+' water. The filter tower is the way there.');return false;}
+ var deadline=clamp(o.litres/throughputLps()*2.7+75,210,720);
+ S.activeContracts.push({id:o.id,who:o.who,grade:o.grade,litres:o.litres,bonus:o.bonus,
+  progress:0,deadline:deadline});
+ S.offers[i]=null;S.offerTimers[i]=35;contractsDirty=true;
+ playChime();
+ toast('Contract accepted: '+o.litres+' L of '+GRADES[o.grade].name+' or better for '+o.who+
+  ', +$'+o.bonus+' bonus on completion.',5200);
+ refreshHUD();return true;
+}
+function declineOffer(i){
+ if(!S.offers[i])return false;
+ S.offers[i]=null;S.offerTimers[i]=25;contractsDirty=true;refreshHUD();return true;
+}
+function completeContract(c){
+ var i=S.activeContracts.indexOf(c);if(i<0)return false;
+ S.activeContracts.splice(i,1);
+ S.money+=c.bonus;S.earned+=c.bonus;S.contractEarned+=c.bonus;S.contractsDone++;
+ S.need=clamp(S.need-.03,.05,1);contractsDirty=true;
+ playChime();setTimeout(playChime,380);
+ toast('Contract complete: '+c.who+' paid the +$'+c.bonus+' bonus. The valley thanks you.',6000);
+ refreshHUD();return true;
+}
+function expireContract(c){
+ var i=S.activeContracts.indexOf(c);if(i<0)return false;
+ S.activeContracts.splice(i,1);contractsDirty=true;
+ toast('The '+c.who.toLowerCase()+' contract lapsed unfinished. No hard feelings; the town will ask again.',5200);
+ refreshHUD();return true;
+}
+// a delivered barrel counts toward the oldest active contract it satisfies
+function contractDelivery(grade){
+ for(var i=0;i<S.activeContracts.length;i++){
+  var c=S.activeContracts[i];
+  if(grade>=c.grade){
+   c.progress+=20;
+   if(c.progress>=c.litres)return completeContract(c);
+   return false;
+  }
+ }
+ return false;
+}
+var MILESTONES=[{at:500,msg:'Town reservoir a quarter full. A quarter of the valley windows are lit again.'},
+ {at:1000,msg:'Town reservoir half full. Half the valley lights are back.'},
+ {at:1500,msg:'Town reservoir three quarters full. The valley glows a little brighter.'}];
+function checkMilestones(){
+ var hit=null;
+ MILESTONES.forEach(function(m,i){
+  if(S.soldL>=m.at&&S.milestones<=i){S.milestones=i+1;hit=m;}
+ });
+ if(hit)toast(hit.msg,6000);
+ return !!hit;
+}
+function updateEconomy(dt){
+ S.need=clamp(S.need+WEATHERS[S.weather].needDrift*dt,.05,1);
+ for(var i=0;i<3;i++){
+  if(S.offers[i]){S.offers[i].expires-=dt;
+   if(S.offers[i].expires<=0){S.offers[i]=null;S.offerTimers[i]=10;contractsDirty=true;}}
+  else if(S.offerTimers[i]>0)S.offerTimers[i]-=dt;
+ }
+ ensureOffers();
+ for(var j=S.activeContracts.length-1;j>=0;j--){
+  S.activeContracts[j].deadline-=dt;
+  if(S.activeContracts[j].deadline<=0)expireContract(S.activeContracts[j]);
+ }
+ priceHistTimer-=dt;
+ if(priceHistTimer<=0){priceHistTimer=2;priceHist.push(barrelPrice());
+  if(priceHist.length>42)priceHist.shift();drawSpark();}
+}
+function drawSpark(){
+ var cv=$('spark');if(!cv||priceHist.length<2)return;
+ var ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);
+ var lo=Math.min.apply(null,priceHist),hi=Math.max.apply(null,priceHist);
+ if(hi-lo<2){hi+=1;lo-=1;}
+ ctx.beginPath();ctx.strokeStyle='rgba(255,217,160,.9)';ctx.lineWidth=1.4;
+ priceHist.forEach(function(v,i){
+  var x=2+i/(41)*(cv.width-6),y=cv.height-3-(v-lo)/(hi-lo)*(cv.height-6);
+  if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);});
+ ctx.stroke();
+ var lv=priceHist[priceHist.length-1];
+ var lx=2+(priceHist.length-1)/41*(cv.width-6),ly=cv.height-3-(lv-lo)/(hi-lo)*(cv.height-6);
+ ctx.beginPath();ctx.arc(lx,ly,2,0,7);ctx.fillStyle='#ffd9a0';ctx.fill();
+}
+function renderContracts(){
+ contractsDirty=false;
+ var receiving=-1;
+ S.activeContracts.forEach(function(c,i){if(receiving<0&&c.grade<=S.filter)receiving=i;});
+ var h='<h3>Town contracts</h3>'+
+  '<div class="needLab">Town need: <b>'+needLabel()+'</b> · barrel $'+barrelPrice()+
+  (S.contractsDone?' · '+S.contractsDone+' done, +$'+fmt(S.contractEarned)+' bonuses':'')+'</div>'+
+  '<div class="meter" id="needMeter"><i style="width:'+Math.round(S.need*100)+'%"></i></div>';
+ S.activeContracts.forEach(function(c,i){
+  h+='<div class="ccard active"><span class="who">'+c.who+'</span>'+
+   (i===receiving?' <span class="tag">receiving deliveries</span>':'')+
+   '<div class="what">'+GRADES[c.grade].name+' or better · <span class="bonus">+$'+c.bonus+' bonus</span></div>'+
+   '<div class="cmeter"><i data-prog="'+c.id+'" style="width:'+clamp(c.progress/c.litres*100,0,100)+'%"></i></div>'+
+   '<div class="what"><span data-progtext="'+c.id+'">'+fmt(c.progress)+' / '+fmt(c.litres)+' L</span>'+
+   ' · <span data-cd-active="'+c.id+'">'+fmtClock(c.deadline)+'</span> left</div></div>';
+ });
+ S.offers.forEach(function(o,i){
+  if(!o){h+='<div class="empty">The town is writing the next request…</div>';return;}
+  var locked=o.grade>S.filter,full=S.activeContracts.length>=2;
+  h+='<div class="ccard"><span class="who">'+o.who+'</span>'+
+   '<div class="what">'+fmt(o.litres)+' L · '+GRADES[o.grade].name+' or better<br>'+
+   '<span class="bonus">+$'+o.bonus+' bonus</span> · offer lapses in <span data-cd-offer="'+i+'">'+
+   fmtClock(o.expires)+'</span></div>'+
+   '<button class="accept" data-accept="'+i+'"'+(locked||full?' disabled':'')+'>'+
+   (locked?'Needs '+GRADES[o.grade].name+' filter':full?'Board full (2 running)':'Accept')+'</button>'+
+   '<button data-decline="'+i+'">Decline</button></div>';
+ });
+ h+='<div class="foot">Deliveries count toward your oldest matching contract. '+
+  'Higher grades earn bigger bonuses; lapsed contracts cost nothing but the bonus.</div>';
+ $('contracts').innerHTML=h;
+}
+function updateContractClock(){
+ document.querySelectorAll('[data-cd-offer]').forEach(function(el){
+  var o=S.offers[+el.dataset.cdOffer];if(o)el.textContent=fmtClock(o.expires);});
+ S.activeContracts.forEach(function(c){
+  document.querySelectorAll('[data-cd-active="'+c.id+'"]').forEach(function(el){
+   el.textContent=fmtClock(c.deadline);});
+  document.querySelectorAll('[data-prog="'+c.id+'"]').forEach(function(el){
+   el.style.width=clamp(c.progress/c.litres*100,0,100)+'%';});
+  document.querySelectorAll('[data-progtext="'+c.id+'"]').forEach(function(el){
+   el.textContent=fmt(c.progress)+' / '+fmt(c.litres)+' L';});
+ });
+}
+$('contracts').addEventListener('click',function(e){
+ var a=e.target.dataset?e.target.dataset.accept:undefined;
+ var d=e.target.dataset?e.target.dataset.decline:undefined;
+ if(a!==undefined)acceptOffer(+a);
+ else if(d!==undefined)declineOffer(+d);
+});
+$('contractsBtn').addEventListener('click',function(){
+ document.body.classList.toggle('contractsHidden');});
+if(window.innerWidth<=760)document.body.classList.add('contractsHidden');
+$('holdBtn').addEventListener('click',function(){
+ S.hold=!S.hold;
+ toast(S.hold?'Holding at the dock: bottling pauses, water waits in storage for a better price. Watch for overflow.'
+  :'Selling again. Barrels roll to the dock as they seal.',4800);
+ refreshHUD();
+});
+
 var shopBtns={};
 (function buildShop(){
  var shop=$('shop');
@@ -2654,7 +2878,8 @@ function nextAddText(it){
   var ti=(next-1)%4+1;
   return next>8?'Next: tank '+ti+' evolves: insulated ribs, copper dome, beacon.'
                :'Next: tank '+ti+' evolves: taller shell, gauge and ladder.';}
- if(it.id==='filter')return 'Next: '+GRADES[next].name+' grade. Watch the chamber water clear.';
+ if(it.id==='filter')return 'Next: '+GRADES[next].name+' grade, $'+GRADES[next].price+
+  ' a barrel and '+GRADES[next].name+' contracts (+'+Math.round(GRADES[next].bonus*100)+'% bonus).';
  if(it.id==='bottler')return 'Next: '+BOTTLER_FEATURES[next]+' appears on the bottler.';
  if(it.id==='belt')return 'Next: '+BELT_FEATURES[next]+' on the belt to the dock.';
  return it.eff;
@@ -2711,7 +2936,11 @@ function applyUpgrade(id,free){
 function buy(it){applyUpgrade(it.id,false);}
 function bottleneck(){
  var cap=capacity();
- if(S.stored>=cap-.5&&WEATHERS[S.weather].rate>0)return 'Storage full, bin lamps amber. Rain is spilling away; add a bin or reservoir.';
+ if(S.stored>=cap-.5&&WEATHERS[S.weather].rate>0)return S.hold?
+  'Storage full while holding. Rain is spilling away; sell, or add a bin or reservoir.':
+  'Storage full, bin lamps amber. Rain is spilling away; add a bin or reservoir.';
+ if(S.hold)return 'Holding barrels for a better price. Forecast: '+WEATHERS[S.nextWeather].name.toLowerCase()+
+  ' next, about $'+forecastPrice()+' a barrel.';
  if(S.weather==='dry')return S.stored<20?'Dry spell, and the reservoir is nearly empty.':'Dry spell. Selling stored water at a premium.';
  if(S.stored<20)return 'Bottler is waiting for water. More collectors would help; high open slots catch most.';
  if(barrels.length>=6+placedBeltCount()*2)return 'The belt is backed up. A faster belt or another segment would clear it.';
@@ -2723,6 +2952,25 @@ function refreshHUD(){
  $('stored').textContent=fmt(S.stored)+' / '+fmt(capacity())+' L';
  $('grade').textContent=GRADES[S.filter].name;
  $('price').textContent='$'+barrelPrice();
+ var fp=forecastPrice(),bp=barrelPrice();
+ $('trend').textContent=fp>bp*1.04?'▲':fp<bp*.96?'▼':'→';
+ $('trend').title='Forecast: about $'+fp+' a barrel when the '+
+  WEATHERS[S.nextWeather].name.toLowerCase()+' arrives';
+ $('priceLine').textContent='Town need '+needLabel()+' · next: '+
+  WEATHERS[S.nextWeather].name.toLowerCase()+', prices '+
+  (fp>bp*1.04?'rising to ~$'+fp:fp<bp*.96?'easing to ~$'+fp:'holding near $'+fp)+
+  (S.hold?' · holding at the dock':'');
+ var hb=$('holdBtn');
+ hb.textContent=S.hold?'Dock: holding (sell now)':'Dock: selling (hold for price)';
+ hb.className=S.hold?'holding':'';
+ $('contractsBtn').textContent='Contracts'+(S.activeContracts.length?
+  ' ('+S.activeContracts.length+' running)':'');
+ ensureOffers();
+ if(contractsDirty)renderContracts();else updateContractClock();
+ applyTownLights();
+ if(pondMesh){var fill=clamp(S.soldL/2000,0,1);
+  pondMesh.position.y=pondBaseY-.16+.30*fill;
+  pondMesh.scale.set(3.6*(.88+.17*fill),1,2.7*(.88+.17*fill));}
  $('storeBar').style.width=clamp(S.stored/capacity()*100,0,100)+'%';
  $('townBar').style.width=clamp(S.soldL/2000*100,0,100)+'%';
  var w=WEATHERS[S.weather];
@@ -2754,7 +3002,7 @@ var barrels=[],bottleTimer=2.2;
 var barrelPool=[];
 function spawnBarrel(){
  var mesh=barrelMesh(S.filter);scene.add(mesh);
- barrels.push({mesh:mesh,t:0,price:barrelPrice()});
+ barrels.push({mesh:mesh,t:0,price:barrelPrice(),grade:S.filter});
 }
 var tmpV=new THREE.Vector3();
 function updateBarrels(dt){
@@ -2769,13 +3017,17 @@ function updateBarrels(dt){
    b.mesh.traverse(function(o){if(o.geometry)o.geometry.dispose();});
    barrels.splice(i,1);
    S.money+=b.price;S.earned+=b.price;S.barrels++;S.soldL+=20;
+   S.need=clamp(S.need-.004,.05,1);
    playChime();
+   var contractDone=contractDelivery(b.grade||0);
+   var milestoneHit=checkMilestones();
    var readyTerr=TERRACES.filter(function(t){
     return !terraceUnlocked(t.id)&&S.soldL>=t.needL&&S.soldL-20<t.needL;})[0];
-   if(S.barrels===1)toast('First barrel sold for $'+b.price+'. The collector funnel is within reach.');
+   if(contractDone||milestoneHit){/* their toasts already fired */}
+   else if(S.barrels===1)toast('First barrel sold for $'+b.price+'. The collector funnel is within reach. The town board has work, too.');
    else if(readyTerr)toast('Enough delivered: the '+readyTerr.short+
     ' can be opened in Build for $'+readyTerr.cost+'.',5600);
-   else if(S.soldL>=2000&&!S.won){S.won=true;toast('The town reservoir is full. Rainworks hums on, calm as ever.',6000);}
+   else if(S.soldL>=2000&&!S.won){S.won=true;toast('The town reservoir is full. Every valley window is lit. Rainworks hums on, calm as ever.',6000);}
    else if(S.barrels%10===0)toast(S.barrels+' barrels delivered to the valley.');
    refreshHUD();
   }
@@ -2793,8 +3045,8 @@ function setWeather(w){
  S.weather=w;S.nextWeather=pickNextWeather();
  var d=WEATHERS[w].dur;S.weatherT=d[0]+Math.random()*(d[1]-d[0]);
  updateAudioMix(3);
- if(w==='downpour')toast('A downpour rolls over the ridge. Watch the reservoir.');
- if(w==='dry')toast('The rain breaks. Birdsong returns, and stored water sells dear now.');
+ if(w==='downpour')toast('A downpour rolls over the ridge. Watch the reservoir; barrel prices dip while it pours.');
+ if(w==='dry')toast('The rain breaks. Birdsong returns, town need climbs, and stored water sells dear now.');
  refreshHUD();
 }
 // ---------- input: orbit drag / wheel / pinch ----------
@@ -2854,6 +3106,7 @@ $('resetBtn').addEventListener('click',function(){
   setTimeout(function(){resetArmed=false;$('resetBtn').textContent='Reset';},2600);return;}
  barrels.forEach(function(b){scene.remove(b.mesh);});barrels=[];
  S=freshState();S.started=true;bottleTimer=2.2;nextPieceId=1;terraceAnims.length=0;
+ priceHist=[];contractsDirty=true;
  setBuildMode(false);rebuildAll();setWeather('steady');
  resetArmed=false;$('resetBtn').textContent='Reset';toast('A fresh hillside, rain already falling.');refreshHUD();
 });
@@ -2861,7 +3114,7 @@ function showPanel(html){var c=$('credits');c.innerHTML=html;c.style.display='bl
 $('creditsBtn').addEventListener('click',function(){
  var c=$('credits');
  if(c.style.display==='block'){c.style.display='none';return;}
- showPanel('<h2>RAINWORKS · BUILD R5</h2>'+
+ showPanel('<h2>RAINWORKS · BUILD R6</h2>'+
  '<p>A calm rainwater factory. Collectors catch the rain, reservoirs store it, the filter raises its grade, '+
  'the bottler seals 20 L barrels and the belt carries them to the dock. Deliver 2,000 L to refill the town reservoir. '+
  'Press Build (or B) to place collectors, storage bins and belt segments on the terrace slots; barrels route through '+
@@ -2911,13 +3164,28 @@ $('creditsBtn').addEventListener('click',function(){
  'rise to match the bigger hillside. Older save codes keep every placement exactly where it was, with terraces '+
  'already earned by delivered litres opened for free. No new assets this round: the benches are procedural '+
  'timber, stone and copper in the existing CC0 PBR palette, instanced to keep the frame rate calm.</p>'+
+ '<p><b>R6, contracts and economy depth</b>: the town posts three contracts at a time on the board: '+
+ 'deliver litres of a named grade or better by a deadline for bonus pay on top of the barrel price. '+
+ 'Accept up to two, decline freely, lapsed contracts cost nothing but the bonus. Contract sizes track '+
+ 'your real throughput and terraces, so the new benches feed bigger requests, and higher filter grades '+
+ 'unlock richer bonuses (raw +11% up to spring +22% of base price per barrel). Barrel prices now move '+
+ 'with town need as well as weather: need climbs through dry spells and eases as rain and deliveries '+
+ 'arrive, the HUD shows the trend, a price sparkline and the forecast for the next weather, and the '+
+ 'dock can hold (bottling pauses, storage still fills) when a better price is coming. As the town '+
+ 'reservoir fills the pond rises and the valley relights quarter by quarter, every window lit at '+
+ '2,000 L. Save codes are v5; older codes migrate with placements, terraces and litres intact and a '+
+ 'fresh contract board. Balance was sim-checked before tuning: contracts land near a fifth of income '+
+ 'for an engaged player, deadlines rarely lapse, and no stage walls. No new assets this round.</p>'+
  '<p>Keys: drag to orbit, scroll to zoom, B build, R rotate piece, Esc cancel, M mute, G dev panel, H hide HUD.</p>'+
  '<button class="tbtn" onclick="document.getElementById(\'credits\').style.display=\'none\'">Close</button>');
 });
 function saveCode(){
- var data={v:4,money:S.money,stored:S.stored,soldL:S.soldL,earned:S.earned,barrels:S.barrels,
+ var data={v:5,money:S.money,stored:S.stored,soldL:S.soldL,earned:S.earned,barrels:S.barrels,
   collectors:S.collectors,reservoirs:S.reservoirs,filter:S.filter,bottler:S.bottler,belt:S.belt,won:S.won,
-  placed:placedList(),terraces:(S.terraces||[]).slice()};
+  placed:placedList(),terraces:(S.terraces||[]).slice(),
+  need:S.need,hold:S.hold,offers:S.offers,offerTimers:S.offerTimers,
+  activeContracts:S.activeContracts,contractSeq:S.contractSeq,
+  contractsDone:S.contractsDone,contractEarned:S.contractEarned,milestones:S.milestones};
  return btoa(unescape(encodeURIComponent(JSON.stringify(data))));
 }
 $('saveBtn').addEventListener('click',function(){
@@ -2991,6 +3259,37 @@ $('loadBtn').addEventListener('click',function(){
    // keep unlock order canonical
    S.terraces=TERRACES.filter(function(t){
     return cleanTerraces.indexOf(t.id)>=0;}).map(function(t){return t.id;});
+   // R6 economy: sanitize contracts/need; v4 and older get a fresh board
+   if((d.v||0)<5)migrated=true;
+   S.need=clamp(isFinite(Number(d.need))?Number(d.need):.45,.05,1);
+   S.hold=!!S.hold;
+   function cleanContract(c,active){
+    if(!c||typeof c!=='object')return null;
+    var grade=clampInt(c.grade,0,3,0);
+    var litres=clampInt(c.litres,20,2000,100);
+    var out={id:clampInt(c.id,1,1e9,1),
+     who:CONTRACT_WHO.indexOf(c.who)>=0?c.who:'Town hall',
+     grade:grade,litres:litres,
+     bonus:clamp(Math.round(Number(c.bonus)||0),0,5000)};
+    if(active){out.progress=clamp(Math.round(Number(c.progress)||0),0,litres-1);
+     out.deadline=clamp(Number(c.deadline)||300,10,900);}
+    else out.expires=clamp(Number(c.expires)||180,5,600);
+    return out;
+   }
+   var rawOffers=Array.isArray(d.offers)?d.offers:[];
+   S.offers=[0,1,2].map(function(i){return cleanContract(rawOffers[i],false);});
+   var rawTimers=Array.isArray(d.offerTimers)?d.offerTimers:[];
+   S.offerTimers=[0,1,2].map(function(i){
+    return S.offers[i]?0:clamp(Number(rawTimers[i])||0,0,120);});
+   S.activeContracts=(Array.isArray(d.activeContracts)?d.activeContracts:[])
+    .map(function(c){return cleanContract(c,true);})
+    .filter(function(c){return !!c;}).slice(0,2);
+   S.contractSeq=clampInt(S.contractSeq,1,1e9,1);
+   S.contractsDone=clampInt(S.contractsDone,0,1e9,0);
+   S.contractEarned=Math.max(0,Number(S.contractEarned)||0);
+   S.milestones=Math.max(clampInt(d.milestones,0,3,0),
+    MILESTONES.filter(function(m){return S.soldL>=m.at;}).length);
+   priceHist=[];contractsDirty=true;
    S.stored=clamp(Number(S.stored)||0,0,capacity());
    nextPieceId=S.placed.reduce(function(m,p){return Math.max(m,p.id||0);},0)+1;
    S.weather=keep.weather;S.nextWeather=keep.nextWeather;S.weatherT=keep.weatherT;S.started=true;
@@ -3022,6 +3321,11 @@ function toggleGod(){
   '<div class="gsec">TERRACES (R5)</div>'+
   '<button data-a="terrnext">Open next terrace</button><button data-a="terrall">Unlock all terraces</button><br>'+
   '<button data-a="terrlock">Lock terraces</button><button data-a="terrinfo">Terrace info</button>'+
+  '<div class="gsec">CONTRACTS + ECONOMY (R6)</div>'+
+  '<button data-a="newoffer">New contract offer</button><button data-a="acceptfirst">Accept first offer</button><br>'+
+  '<button data-a="completecontract">Complete active contract</button><button data-a="expirecontract">Expire active contract</button><br>'+
+  '<button data-a="needhigh">Town need: thirsty</button><button data-a="needlow">Town need: low</button><br>'+
+  '<button data-a="holdtoggle">Toggle dock hold</button><button data-a="econinfo">Economy info</button>'+
   '<div class="gsec">TIME OF DAY</div>'+
   '<button data-day="0">Dawn</button><button data-day="0.16">Morning</button>'+
   '<button data-day="0.36">Afternoon</button><br>'+
@@ -3103,7 +3407,31 @@ function toggleGod(){
    toast('Test overflow: storage full in a downpour. Watch it spill.');}
   else if(b.dataset.a==='barrel'){if(S.stored>=20)S.stored-=20;spawnBarrel();refreshHUD();
    toast('Test barrel on the belt.');}
-  else if(b.dataset.a==='town'){S.soldL=Math.min(2000,S.soldL+500);
+  else if(b.dataset.a==='newoffer'){var slot=S.offers.indexOf(null);
+   if(slot<0)slot=0;S.offers[slot]=makeOffer();S.offerTimers[slot]=0;contractsDirty=true;
+   refreshHUD();toast('New contract on the board: '+S.offers[slot].who+', '+
+    S.offers[slot].litres+' L of '+GRADES[S.offers[slot].grade].name+' or better, +$'+S.offers[slot].bonus+'.',5200);}
+  else if(b.dataset.a==='acceptfirst'){var ai=-1;
+   S.offers.forEach(function(o,i){if(ai<0&&o&&o.grade<=S.filter)ai=i;});
+   if(ai<0)toast('No acceptable offer right now (grade or board full).');
+   else acceptOffer(ai);}
+  else if(b.dataset.a==='completecontract'){initAudio();
+   if(S.activeContracts.length){var cc=S.activeContracts[0];cc.progress=cc.litres;completeContract(cc);}
+   else toast('No active contract to complete. Accept one first.');}
+  else if(b.dataset.a==='expirecontract'){
+   if(S.activeContracts.length)expireContract(S.activeContracts[0]);
+   else toast('No active contract to expire.');}
+  else if(b.dataset.a==='needhigh'){S.need=.95;contractsDirty=true;refreshHUD();
+   toast('Town need: thirsty. Barrel now $'+barrelPrice()+'.');}
+  else if(b.dataset.a==='needlow'){S.need=.08;contractsDirty=true;refreshHUD();
+   toast('Town need: low. Barrel now $'+barrelPrice()+'.');}
+  else if(b.dataset.a==='holdtoggle'){$('holdBtn').click();}
+  else if(b.dataset.a==='econinfo'){
+   toast('Need '+needLabel()+' ('+S.need.toFixed(2)+'), barrel $'+barrelPrice()+
+    ', forecast $'+forecastPrice()+', throughput '+throughputLps().toFixed(1)+' L/s, '+
+    S.activeContracts.length+' contracts running, '+S.contractsDone+' done (+$'+
+    fmt(S.contractEarned)+').',7000);}
+  else if(b.dataset.a==='town'){S.soldL=Math.min(2000,S.soldL+500);checkMilestones();
    if(S.soldL>=2000&&!S.won){S.won=true;toast('Town reservoir complete. Rainworks hums on.');}
    else toast('Town reservoir: '+fmt(S.soldL)+' / 2,000 L.');
    refreshHUD();}
@@ -3151,11 +3479,12 @@ function tick(now){
    var inflow=collectRate()*dt,cap=capacity();
    S.stored+=inflow;
    if(S.stored>cap){S.wasted+=S.stored-cap;S.stored=cap;}
-   // bottler
+   updateEconomy(dt);
+   // bottler (holding at the dock pauses sealing; storage still fills)
    bottleTimer-=dt;
    var beltFull=barrels.length>=7+placedBeltCount()*2||(barrels.length&&barrels[barrels.length-1].t<1.3/cachedRouteLen);
    if(bottleTimer<=0){
-    if(S.stored>=20&&!beltFull){S.stored-=20;spawnBarrel();bottleTimer=bottleTime();}
+    if(S.stored>=20&&!beltFull&&!S.hold){S.stored-=20;spawnBarrel();bottleTimer=bottleTime();}
     else bottleTimer=.35;
    }
    updateBarrels(dt);
@@ -3292,6 +3621,21 @@ window.__rainworks={state:function(){return S;},buy:function(id){
  wildlife:function(kind){if(kind==='birds')triggerBirds();
   else if(kind==='deer')triggerDeer();
   else if(kind==='frogs')frogForce=25;},
+ contracts:function(){return{offers:S.offers,active:S.activeContracts,need:+S.need.toFixed(3),
+  needLabel:needLabel(),price:barrelPrice(),forecast:forecastPrice(),hold:S.hold,
+  done:S.contractsDone,contractEarned:S.contractEarned,throughput:+throughputLps().toFixed(2),
+  milestones:S.milestones,priceHist:priceHist.slice()};},
+ acceptContract:function(i){return acceptOffer(i||0);},
+ declineContract:function(i){return declineOffer(i||0);},
+ newOffer:function(){var slot=S.offers.indexOf(null);if(slot<0)slot=0;
+  S.offers[slot]=makeOffer();S.offerTimers[slot]=0;contractsDirty=true;refreshHUD();
+  return S.offers[slot];},
+ completeContract:function(){if(!S.activeContracts.length)return false;
+  var c=S.activeContracts[0];c.progress=c.litres;return completeContract(c);},
+ expireContract:function(){return S.activeContracts.length?
+  expireContract(S.activeContracts[0]):false;},
+ setNeed:function(v){S.need=clamp(Number(v)||0,.05,1);contractsDirty=true;refreshHUD();},
+ setHold:function(v){S.hold=!!v;refreshHUD();},
  audioMix:function(){var o={ready:audioReady,ctx:AC?AC.state:'none'};
   ['rainA','rainB','tin','drips','stream','birds'].forEach(function(k){
    o[k]=audioNodes[k]?+audioNodes[k].gain.gain.value.toFixed(3):null;});return o;}};

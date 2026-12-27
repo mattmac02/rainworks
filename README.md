@@ -23,6 +23,8 @@ Upgrade-display round: every purchasable visibly appears or evolves in the scene
 
 Bigger factory: three unlockable terraces (Lower Dock, Upper Ridge, West Works) ring the core works with 38 new placement slots, exposure and haul differences, and belt routes that run the full way to the dock.
 
+Contracts and economy: town contract board with bonus pay for graded deliveries, prices that move with town need and weather, a dock hold for sell timing, and valley lights that relight as the town reservoir fills.
+
 ## Controls
 
 - Drag to orbit, scroll to zoom.
@@ -32,4 +34,4 @@ Bigger factory: three unlockable terraces (Lower Dock, Upper Ridge, West Works) 
 - Build palette places collectors, storage bins and belt segments on terrace slots; rotate, move and sell placed pieces.
 - Master Test button opens an event panel to trigger weather, storm, dry spell/rainbow, overflow and other states for testing.
 
-BUILD R5. Asset and sound provenance in [SOURCES.md](SOURCES.md).
+BUILD R6. Asset and sound provenance in [SOURCES.md](SOURCES.md).
