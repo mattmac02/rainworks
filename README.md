@@ -36,4 +36,4 @@ Translucent antique glass UI: wavy green panes with backdrop blur, oxidized copp
 - Build palette places collectors, storage bins and belt segments on terrace slots; rotate, move and sell placed pieces.
 - Master Test button opens an event panel to trigger weather, storm, dry spell/rainbow, overflow and other states for testing.
 
-BUILD R8. Asset and sound provenance in [SOURCES.md](SOURCES.md).
+BUILD R9. Asset and sound provenance in [SOURCES.md](SOURCES.md).
