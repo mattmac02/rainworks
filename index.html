@@ -400,7 +400,7 @@ body.building #palette{display:block}
   <button class="tbtn" id="resetBtn">Reset</button>
   <button class="tbtn" id="creditsBtn">Credits</button>
   <button class="tbtn" id="testBtn" title="Trigger test events">Test</button>
-  <span id="build">BUILD R10</span>
+  <span id="build">BUILD R11</span>
  </div>
 </div>
 <div class="hud panel" id="toast"></div>
@@ -661,8 +661,23 @@ function rbox(w,h,d,mat,r){var g=(THREE.RoundedBoxGeometry)?new THREE.RoundedBox
 function cyl(rt,rb,h,mat,seg){return shadowed(new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg||14),mat));}
 function lathe(pts,mat,seg){var v=pts.map(function(p){return new THREE.Vector2(p[0],p[1]);});
  return shadowed(new THREE.Mesh(new THREE.LatheGeometry(v,Math.min(seg||28,28)),mat));}
-function pipe(points,r,mat){var curve=new THREE.CatmullRomCurve3(points.map(function(p){return new THREE.Vector3(p[0],p[1],p[2]);}));
- return shadowed(new THREE.Mesh(new THREE.TubeGeometry(curve,16,r,7),mat||M.copper));}
+function jointBall(parent,x,y,z,r,mat){
+ var b=shadowed(new THREE.Mesh(new THREE.SphereGeometry(r,10,8),mat||M.copper));
+ b.position.set(x,y,z);parent.add(b);return b;}
+function pipe(points,r,mat,openEnds){
+ var curve=new THREE.CatmullRomCurve3(
+  points.map(function(p){return new THREE.Vector3(p[0],p[1],p[2]);}),
+  false,'catmullrom',.12);
+ var g=new THREE.Group();
+ g.add(shadowed(new THREE.Mesh(
+  new THREE.TubeGeometry(curve,Math.max(16,(points.length-1)*10),r,7),mat||M.copper)));
+ // TubeGeometry is open-ended: cap both ends with joint balls so no pipe
+ // ever shows a hollow mouth or ends in air (openEnds = a real nozzle)
+ if(!openEnds){
+  jointBall(g,points[0][0],points[0][1],points[0][2],r*1.04,mat);
+  var last=points[points.length-1];
+  jointBall(g,last[0],last[1],last[2],r*1.04,mat);}
+ return g;}
 function torus(r,t,mat){return shadowed(new THREE.Mesh(
  new THREE.TorusGeometry(r,t,6,r>.45?24:16),mat));}
 // ---------- R10 machine fittings: shared geometry, instanced repeats ----------
@@ -680,7 +695,7 @@ discGeo.userData.shared=true;
 // soft AO pool with moss creeping in, where a machine meets the ground
 function groundDress(parent,r,y,seed){
  var m=new THREE.Mesh(discGeo,groundDressMat);
- m.scale.set(r*1.16,1,r*1.16);m.position.y=(y||0)+.025;
+ m.scale.set(r*1.16,1,r*1.16);m.position.y=(y||0)+.05;
  m.rotation.y=(seed||0)*2.399;m.renderOrder=3;m.receiveShadow=true;parent.add(m);
 }
 function instanced(parent,geo,mat,list){
@@ -741,6 +756,8 @@ function flange(parent,x,y,z,dx,dy,dz,r,mat){
  var g=new THREE.Group();g.position.set(x,y,z);
  g.lookAt(x+dx,y+dy,z+dz);
  var disc=cyl(r,r,r*.34,mat||M.brass,14);disc.rotation.x=Math.PI/2;g.add(disc);
+ var hub=cyl(r*.6,r*.6,r*.85,mat||M.brass,12);hub.rotation.x=Math.PI/2;
+ hub.position.z=-r*.42;g.add(hub);
  var list=[];
  for(var i=0;i<4;i++){var a=i/4*Math.PI*2+.4;
   list.push([Math.cos(a)*r*.78,Math.sin(a)*r*.78,r*.2,r*.14,r*.14,r*.22,Math.PI/2,0,0]);}
@@ -756,6 +773,7 @@ function pipeF(parent,points,r,mat){
  flange(parent,points[n-1][0],points[n-1][1],points[n-1][2],
   points[n-1][0]-points[n-2][0],points[n-1][1]-points[n-2][1],points[n-1][2]-points[n-2][2],r*1.75,mat);
  for(var i=1;i<n-1;i++){
+  jointBall(parent,points[i][0],points[i][1],points[i][2],r*1.18,M.brass);
   var c=cyl(r*1.28,r*1.28,r*1.5,M.brass,14);
   c.position.set(points[i][0],points[i][1],points[i][2]);
   var dir=new THREE.Vector3(points[i+1][0]-points[i-1][0],
@@ -831,12 +849,14 @@ function sightGlass(parent,x,z,y0,y1,r){
 }
 // round concrete plinth with bevelled top edge and anchor bolts
 function plinth(parent,r,h){
+ var skirt=cyl(r*.97,r*1.03,.66,M.concrete,28);skirt.position.y=-.24;parent.add(skirt);
  var p=lathe([[0,0],[r,0],[r,h*.72],[r*.94,h],[0,h]],M.concrete,28);
  parent.add(p);
  boltRing(parent,0,h+.02,0,r*.86,8,.045,M.steelDark);
  return p;
 }
 function plinthBox(parent,w,d,h){
+ var skirt=rbox(w*.97,.66,d*.97,M.concreteBox,.05);skirt.position.y=-.24;parent.add(skirt);
  var p=rbox(w,h,d,M.concreteBox,.05);p.position.y=h/2;parent.add(p);
  var list=[];
  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(s){
@@ -879,6 +899,7 @@ function motorUnit(parent,x,y,z,s,ry){
 function lampHead(parent,x,y,z,s,bulbMat){
  var g=new THREE.Group();g.position.set(x,y,z);g.scale.setScalar(s||1);
  var shade=lathe([[.03,.3],[.1,.26],[.3,.02],[.34,-.03]],M.copperSheet,20);g.add(shade);
+ var stem=cyl(.028,.028,.74,M.steelDark,8);stem.position.y=.02;g.add(stem);
  var bulb=cyl(.09,.12,.24,bulbMat||M.lamp,12);bulb.position.y=-.1;g.add(bulb);
  var rods=[];
  for(var i=0;i<4;i++){var a=i/4*Math.PI*2+.4;
@@ -1293,9 +1314,11 @@ function waterDisc(rx,rz,deep,shallow){
  var cx=-5.5,cz=7.5,gy=groundH(cx,cz);
  var w=waterDisc(3.6,2.7,0x102e38,0x356b74);w.position.set(cx,gy+.32,cz);scene.add(w);
  pondMesh=w;pondBaseY=gy+.32;
+ var rim=torus(1,.17,M.rock);rim.rotation.x=Math.PI/2;rim.scale.set(3.75,2.9,1);
+ rim.position.set(cx,gy+.2,cz);scene.add(rim);
  for(var i=0;i<26;i++){var a=i/26*Math.PI*2;var x=cx+Math.cos(a)*3.75,z=cz+Math.sin(a)*2.9;
   var r=shadowed(new THREE.Mesh(new THREE.IcosahedronGeometry(.34+rnd()*.4,1),M.rock));
-  r.position.set(x,groundH(x,z)+.34,z);r.scale.y=.62;r.rotation.set(rnd()*3,rnd()*3,rnd()*3);scene.add(r);}
+  r.position.set(x,gy+.3,z);r.scale.y=.62;r.rotation.set(rnd()*3,rnd()*3,rnd()*3);scene.add(r);}
  // runoff stream downhill, animated flow stripes
  var streamMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,
   uniforms:{uTime:{value:0},uRain:{value:.6}},
@@ -1310,8 +1333,8 @@ function waterDisc(rx,rz,deep,shallow){
  var sg=new THREE.PlaneGeometry(1.15,17,1,40);sg.rotateX(-Math.PI/2);
  var sp=sg.attributes.position;
  for(var j=0;j<sp.count;j++){var lx=sp.getX(j),lz=sp.getZ(j);
-  var wx=cx+lx+Math.sin(lz*.32)*1.5,wz=cz+2.4+lz+8.5;
-  sp.setXYZ(j,wx-cx,groundH(wx,wz)-gy+.16,wz-cz);}
+  var wx=cx+lx+Math.sin(lz*.32)*1.5,wz=cz+1.9+lz+8.5;
+  sp.setXYZ(j,wx-cx,groundH(wx,wz)-gy+.09,wz-cz);}
  sg.computeVertexNormals();
  var stream=new THREE.Mesh(sg,streamMat);stream.position.set(cx,gy,cz);stream.renderOrder=2;scene.add(stream);
 })();
@@ -1357,9 +1380,24 @@ function waterDisc(rx,rz,deep,shallow){
  var porchRoof=rbox(3.7,.1,1.8,M.iron,.04);porchRoof.position.set(0,3.08,2.75);porchRoof.rotation.x=.22;g.add(porchRoof);
  var lantern=cyl(.11,.14,.3,M.lamp,8);lantern.position.set(1.55,2.55,3.35);g.add(lantern);
  var lanternCap=cyl(.03,.17,.14,M.steelDark,8);lanternCap.position.set(1.55,2.76,3.35);g.add(lanternCap);
- // gutter + downspout into a rain barrel
- var gutter=cyl(.07,.07,5.9,M.copper,10);gutter.rotation.z=Math.PI/2;gutter.position.set(0,3.28,2.42);g.add(gutter);
- g.add(pipe([[2.85,3.28,2.42],[2.95,2.2,2.5],[2.95,1.15,2.5]],.05,M.copper));
+ // gutter seated on the roof edge, bracketed to the wall, downspout
+ // feeding a rain barrel standing on its own pad
+ var gutter=cyl(.07,.07,5.9,M.copper,10);gutter.rotation.z=Math.PI/2;gutter.position.set(0,3.1,2.44);g.add(gutter);
+ [-2.4,0,2.4].forEach(function(bx){
+  strut(g,bx,2.92,2.0,bx,3.08,2.42,.025,M.steelDark);});
+ g.add(pipe([[2.85,3.1,2.44],[2.98,2.1,2.52],[2.98,1.3,2.52]],.05,M.copper,true));
+ var spoutTip=cyl(.035,.065,.14,M.brass,10);spoutTip.position.set(2.98,1.24,2.52);g.add(spoutTip);
+ var barrelPad=cyl(.52,.58,.5,M.concrete,16);barrelPad.position.set(2.98,-.12,2.52);g.add(barrelPad);
+ var rainBarrel=lathe([[0,0],[.36,0],[.43,.16],[.45,.55],[.43,.92],[.38,1.02],[.34,1.02],[.36,.9]],
+  M.woodStave,22);
+ rainBarrel.position.set(2.98,.1,2.52);g.add(rainBarrel);
+ [.32,.78].forEach(function(hy){
+  var hoop=torus(.452,.028,M.steelDark);hoop.rotation.x=Math.PI/2;
+  hoop.position.set(2.98,hy,2.52);g.add(hoop);});
+ var barrelWater=new THREE.Mesh(new THREE.CircleGeometry(.35,22),
+  std({color:0x2c5a66,roughness:.15,metalness:.1,envMapIntensity:1.1}));
+ barrelWater.rotation.x=-Math.PI/2;barrelWater.position.set(2.98,1.04,2.52);g.add(barrelWater);
+ mergeStatic(g);
  scene.add(g);
 })();
 // string lights from cabin toward the works
@@ -1369,9 +1407,19 @@ function waterDisc(rx,rz,deep,shallow){
  var line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
   new THREE.LineBasicMaterial({color:0x2c3436}));
  scene.add(line);
+ var g=new THREE.Group();scene.add(g);
+ [a,b].forEach(function(end,i){
+  var gy=groundH(end.x,end.z);
+  strut(g,end.x,gy-.25,end.z,end.x,end.y+.18,end.z,.055,M.woodDark);
+  var foot=cyl(.17,.21,.3,M.concrete,12);foot.position.set(end.x,gy+.05,end.z);g.add(foot);
+  var dir=i===0?1:-1;
+  strut(g,end.x,end.y+.1,end.z,end.x+dir*.55,end.y+.02,end.z+.05*dir,.035,M.woodDark);
+  jointBall(g,end.x,end.y+.2,end.z,.07,M.brass);});
  var N=17,pos=new Float32Array(N*3);
  for(var j=0;j<N;j++){var p2=pts[Math.round(j/(N-1)*40)];pos[j*3]=p2.x;pos[j*3+1]=p2.y-.14;pos[j*3+2]=p2.z;
-  var bulb=cyl(.035,.05,.1,M.lamp,8);bulb.position.set(p2.x,p2.y-.14,p2.z);scene.add(bulb);}
+  strut(g,p2.x,p2.y,p2.z,p2.x,p2.y-.1,p2.z,.014,M.steelDark);
+  var bulb=cyl(.035,.05,.1,M.lamp,8);bulb.position.set(p2.x,p2.y-.14,p2.z);g.add(bulb);}
+ mergeStatic(g);
  var g2=new THREE.BufferGeometry();g2.setAttribute('position',new THREE.BufferAttribute(pos,3));
  stringGlowMat=new THREE.PointsMaterial({size:1.15,map:glowSprite(),color:0xffbe78,
   transparent:true,opacity:.75,depthWrite:false,blending:THREE.AdditiveBlending});
@@ -1460,11 +1508,16 @@ var drainageUniforms={uTime:{value:0},uRain:{value:.6}};
   if(t.face==='east')strip.rotation.y=Math.PI/2;
   bench.add(strip);
   var spoutX=t.face==='east'?w/2-.55:-w/2+1.1,spoutZ=t.face==='east'?d/2-1.1:chanZ;
+  var pudX=spoutX+out[0]*1.7,pudZ=spoutZ+out[1]*1.7;
+  var pudY=groundH(cx+pudX,cz+pudZ)-t.y+.06;
+  var spoutEndY=Math.max(-t.y+.25,pudY+.32);
   bench.add(pipe([[spoutX,.06,spoutZ],
-   [spoutX+out[0]*.7,-.5,spoutZ+out[1]*.7],
-   [spoutX+out[0]*1.15,-t.y+.25,spoutZ+out[1]*1.15]],.07,M.copper));
+   [spoutX+out[0]*.7,(spoutEndY-.2)*.6,spoutZ+out[1]*.7],
+   [spoutX+out[0]*1.15,spoutEndY,spoutZ+out[1]*1.15]],.07,M.copper,true));
+  var spoutNoz=cyl(.04,.08,.18,M.brass,10);
+  spoutNoz.position.set(spoutX+out[0]*1.15,spoutEndY-.07,spoutZ+out[1]*1.15);bench.add(spoutNoz);
   var pud=waterDisc(1.5,1.1,0x102e38,0x356b74);
-  pud.position.set(spoutX+out[0]*1.7,-t.y+.18,spoutZ+out[1]*1.7);bench.add(pud);
+  pud.position.set(pudX,pudY,pudZ);bench.add(pud);
   // ---- locked dressing: brush, rocks, stakes, dirt ramp ----
   var brushN=LOWPOWER?18:Math.min(48,Math.round(w*d/3.4));
   var brush=new THREE.InstancedMesh(crossCards(1.6,1.15,3),fernMat,brushN);
@@ -1497,13 +1550,24 @@ var drainageUniforms={uTime:{value:0},uRain:{value:.6}};
   }
   locked.add(instancedBoxes(stakes,M.woodDark,false));
   locked.add(instancedBoxes(flags,flagMat,false));
-  var rampLen=3.9,rampAng=Math.atan2(t.y+.25,rampLen);
+  var rampLen=4.5,rampAng=Math.atan2(t.y+.1,rampLen);
   var ramp=rbox(t.face==='east'?rampLen:2.4,.24,t.face==='east'?2.4:rampLen,earthMat,.05);
-  ramp.position.set(ax+out[0]*1.85,-t.y/2-.02,az+out[1]*1.85);
+  ramp.position.set(ax+out[0]*2.05,-t.y/2+.03,az+out[1]*2.05);
   if(t.face==='south')ramp.rotation.x=rampAng;
   else if(t.face==='north')ramp.rotation.x=-rampAng;
   else ramp.rotation.z=-rampAng;
   locked.add(ramp);
+  var rampPosts=[];
+  [1.1,2.4,3.7].forEach(function(off){
+   [-1,1].forEach(function(sd){
+    var px2=ax+out[0]*off+(t.face==='east'?0:sd*1.0),
+        pz2=az+out[1]*off+(t.face==='east'?sd*1.0:0);
+    var topY=-t.y/2+.03+(2.05-off)*Math.tan(rampAng)-.1;
+    var botY=groundH(cx+px2,cz+pz2)-t.y-.18;
+    if(topY-botY>.18)rampPosts.push([px2,(topY+botY)/2,pz2,.13,topY-botY,.13]);});});
+  rampPosts.push([ax+out[0]*.02,.02,az+out[1]*.02,
+   t.face==='east'?.62:2.3,.09,t.face==='east'?2.3:.62]);
+  locked.add(instancedBoxes(rampPosts,M.woodDark,false));
   // ---- open dressing: plank deck, stairs, lamps, manifold, fences ----
   var planks=[];
   var plankStep=LOWPOWER?.95:.62;
@@ -1514,14 +1578,35 @@ var drainageUniforms={uTime:{value:0},uRain:{value:.6}};
    }
   }
   open.add(instancedBoxes(planks,M.wood,true));
-  // stairs down from the access point, with handrail
+  // stairs down from the access point, with handrail, stringers and
+  // posts that actually reach the hillside
   var treads=[];
   for(var ti=0;ti<8;ti++){
-   var off=.42+ti*.44,ty=-.16-ti*((t.y+.1)/8);
+   var off=.36+ti*.44,ty=-.16-ti*((t.y+.1)/8);
    treads.push([ax+out[0]*off,ty,az+out[1]*off,
     t.face==='east'?.5:2.3,.15,t.face==='east'?2.3:.5,0,0,0,0x8a6f50]);
   }
+  treads.push([ax+out[0]*.02,.02,az+out[1]*.02,
+   t.face==='east'?.62:2.3,.09,t.face==='east'?2.3:.62,0,0,0,0x8a6f50]);
   open.add(instancedBoxes(treads,M.woodDark,false));
+  var stairFrame=[];
+  var drop=(t.y+.1),slopeAng=Math.atan2(drop,3.52),strLen=Math.hypot(3.85,drop)+.3;
+  [-1.08,1.08].forEach(function(sd){
+   var sx2=ax+(t.face==='east'?0:sd),sz2=az+(t.face==='east'?sd:0);
+   var midOff=1.82,midY=-.24-drop/2;
+   if(t.face==='east')
+    stairFrame.push([sx2+out[0]*midOff,midY,sz2,strLen,.3,.09,0,0,-slopeAng]);
+   else
+    stairFrame.push([sx2,midY,sz2+out[1]*midOff,.09,.3,strLen,
+     out[1]>0?slopeAng:-slopeAng,0,0]);
+   [1,4,7].forEach(function(ti2){
+    var off2=.36+ti2*.44,ty2=-.16-ti2*((t.y+.1)/8)-.07;
+    var px3=ax+out[0]*off2+(t.face==='east'?0:sd),
+        pz3=az+out[1]*off2+(t.face==='east'?sd:0);
+    var botY2=groundH(cx+px3,cz+pz3)-t.y-.18;
+    if(ty2-botY2>.16)stairFrame.push([px3,(ty2+botY2)/2,pz3,.12,ty2-botY2,.12]);});
+  });
+  open.add(instancedBoxes(stairFrame,M.woodDark,false));
   var stairPosts=[];
   [-1.08,1.08].forEach(function(side){
    var sideX=t.face==='east'?0:side,sideZ=t.face==='east'?side:0;
@@ -1563,17 +1648,25 @@ var drainageUniforms={uTime:{value:0},uRain:{value:.6}};
    else manPts.push([ms,.42,t.face==='south'?-d/2+.62:d/2-.62]);
   }
   open.add(pipe(manPts,.075,M.copper));
+  var manPosts=[];
+  manPts.forEach(function(mp){manPosts.push([mp[0],.24,mp[2],.1,.42,.1]);});
+  [manPts[0],manPts[manPts.length-1]].forEach(function(mp){
+   open.add(pipe([[mp[0],.42,mp[2]],[mp[0],.14,mp[2]]],.075,M.copper));
+   var footF=cyl(.14,.16,.07,M.brass,12);footF.position.set(mp[0],.12,mp[2]);open.add(footF);});
+  open.add(instancedBoxes(manPosts,M.steelDark,false));
   var valves=[],valvePosts=[];
   for(var vi=1;vi<4;vi++){
    var vp=manPts[vi];
    valves.push([vp[0],vp[1]+.26,vp[2],.26,.26,.26]);
-   valvePosts.push([vp[0],vp[1],vp[2],.09,.5,.09]);
+   valvePosts.push([vp[0],.24,vp[2],.09,.72,.09]);
   }
   open.add(instancedGeo(unitTorus,valves,M.brass,false));
   open.add(instancedBoxes(valvePosts,M.steelDark,false));
   // fence posts + rails along the two long edges (gap at the access)
   var posts=[];
   var edgeLen=t.face==='east'?d:w;
+  var accessEdge=t.face==='north'?-1:1;
+  var accessCoord=t.face==='east'?az:ax;
   [-1,1].forEach(function(es){
    for(var fs=-edgeLen/2+.7;fs<edgeLen/2-.4;fs+=1.9){
     var fx=t.face==='east'?es*(w/2-.35):fs;
@@ -1581,9 +1674,20 @@ var drainageUniforms={uTime:{value:0},uRain:{value:.6}};
     if(Math.hypot(fx-ax,fz-az)<1.7)continue;
     posts.push([fx,.48,fz,.09,.96,.09,0,0,0]);
    }
-   var railLen=edgeLen-1.2;
-   posts.push([t.face==='east'?es*(w/2-.35):0,.9,t.face==='east'?0:es*(d/2-.35),
-    t.face==='east'?.06:railLen,.07,t.face==='east'?railLen:.06]);
+   var segs=es===accessEdge?
+    [[-edgeLen/2+.35,accessCoord-1.35],[accessCoord+1.35,edgeLen/2-.35]]:
+    [[-edgeLen/2+.35,edgeLen/2-.35]];
+   segs.forEach(function(sg){
+    if(sg[1]-sg[0]<.3)return;
+    var midS=(sg[0]+sg[1])/2,lenS=sg[1]-sg[0];
+    [.9,.52].forEach(function(ry){
+     posts.push([t.face==='east'?es*(w/2-.35):midS,ry,
+      t.face==='east'?midS:es*(d/2-.35),
+      t.face==='east'?.06:lenS,.07,t.face==='east'?lenS:.06]);});
+    [sg[0],sg[1]].forEach(function(ep){
+     posts.push([t.face==='east'?es*(w/2-.35):ep,.48,
+      t.face==='east'?ep:es*(d/2-.35),.1,.98,.1,0,0,0]);});
+   });
   });
   open.add(instancedBoxes(posts,M.woodDark,false));
   // spare crates + drums waiting in a corner
@@ -1595,19 +1699,21 @@ var drainageUniforms={uTime:{value:0},uRain:{value:.6}};
   var drums=[[-.95,.5],[-1.55,-.25]];
   open.add(instancedGeo(unitCyl,drums.map(function(dp){
    return[cornerX+dp[0],.53,cornerZ+dp[1],.72,.88,.72];}),M.tankPaint,false));
-  open.add(instancedGeo(unitTorus,drums.map(function(dp){
-   return[cornerX+dp[0],.78,cornerZ+dp[1],.74,.74,.74,Math.PI/2,0,0];}),M.brass,false));
+  drums.forEach(function(dp){
+   var dhoop=torus(.365,.028,M.brass);dhoop.rotation.x=Math.PI/2;
+   dhoop.position.set(cornerX+dp[0],.78,cornerZ+dp[1]);open.add(dhoop);});
   // signpost at the foot of the access, readable from both sides
   var signX=t.access[0]+out[0]*4.4+(t.face==='east'?0:1.9);
   var signZ=t.access[1]+out[1]*4.4+(t.face==='east'?1.9:0);
   var sign=new THREE.Group();
   sign.position.set(signX,groundH(signX,signZ),signZ);
-  var signPost=cyl(.06,.08,1.9,M.woodDark,10);signPost.position.y=.95;sign.add(signPost);
+  var signPost=cyl(.06,.08,2.2,M.woodDark,10);signPost.position.y=.82;sign.add(signPost);
+  var signFoot=cyl(.16,.2,.24,M.concrete,12);signFoot.position.y=.04;sign.add(signFoot);
   var boardBack=rbox(2.7,1.2,.09,M.woodDark,.04);boardBack.position.y=1.95;sign.add(boardBack);
   var signCanvas=document.createElement('canvas');signCanvas.width=512;signCanvas.height=228;
   var signTex=new THREE.CanvasTexture(signCanvas);signTex.colorSpace=THREE.SRGBColorSpace;
   var signMat=new THREE.MeshStandardMaterial({map:signTex,roughness:.75});
-  [0.06,-0.06].forEach(function(zo){
+  [0.048,-0.048].forEach(function(zo){
    var face=new THREE.Mesh(new THREE.PlaneGeometry(2.56,1.08),signMat);
    face.position.set(0,1.95,zo);if(zo<0)face.rotation.y=Math.PI;sign.add(face);});
   if(t.face==='east')sign.rotation.y=Math.PI/2;
@@ -1713,13 +1819,13 @@ function updatePulses(dt){
 function tierOf(count,i){return 1+(count>4&&i<count-4?1:0)+(count>8&&i<count-8?1:0);}
 // one collector: sheet-metal funnel on braced legs over a drum.
 // Tier 1 galvanized, tier 2 copper twin-stack, tier 3 brass-bound + beacon.
-function collectorUnit(tier,R,H,seed){
+function collectorUnit(tier,R,H,seed,site){
  var g=new THREE.Group();
  var sheet=tier>1?M.copperDS:M.ironDS;
  var trim=tier>1?M.brass:M.steel;
  groundDress(g,R*1.02,0,seed);
  // drum on a concrete pad, centred under the throat
- var pad=cyl(.6,.66,.14,M.concrete,22);pad.position.y=.07;g.add(pad);
+ var pad=cyl(.6,.68,.48,M.concrete,22);pad.position.y=-.1;g.add(pad);
  var drum=lathe([[0,0],[.4,0],[.45,.1],[.45,.78],[.4,.9],[.18,.96],[0,.96]],
   tier>1?M.tankPaint2:M.tankPaint,26);
  drum.position.y=.14;g.add(drum);
@@ -1733,7 +1839,12 @@ function collectorUnit(tier,R,H,seed){
   var fx=Math.cos(a)*R*.8,fz=Math.sin(a)*R*.8;
   var tx=Math.cos(a)*.36,tz=Math.sin(a)*.36;
   feet.push([fx,fz]);tops.push([tx,tz]);
-  var foot=cyl(.17,.2,.16,M.concrete,12);foot.position.set(fx,.08,fz);g.add(foot);
+  var footBot=0;
+  if(site&&!site.deck){
+   var cs=Math.cos(site.rot||0),sn=Math.sin(site.rot||0);
+   footBot=Math.min(0,groundH(site.x+fx*cs+fz*sn,site.z-fx*sn+fz*cs)-site.y-.18);}
+  var foot=cyl(.17,.2,.16-footBot,M.concrete,12);
+  foot.position.set(fx,(.16+footBot)/2,fz);g.add(foot);
   strut(g,fx,.14,fz,tx,legTopY,tz,.055,M.woodDark);
   var shoe=rbox(.15,.12,.15,M.plate,.02);shoe.position.set(fx,.2,fz);
   shoe.rotation.y=-a;g.add(shoe);}
@@ -1770,12 +1881,16 @@ function collectorUnit(tier,R,H,seed){
     norm.clone().multiplyScalar(.018)).toArray(),
    s:[.075,len,.032],q:new THREE.Quaternion().setFromRotationMatrix(basis)});}
  instancedQ(g,unitBoxGeo(),tier>1?M.copperSheet:M.galv,ribs);
- // downpipe from throat into the drum lid, with valve and gauge
- var throatY=baseY+.12;
- pipeF(g,[[0,throatY,0],[0,1.24,0]],.085,M.copper);
- valveWheel(g,.3,1.32,.18,.14,M.brass,0,.7);
- strut(g,.08,1.32,.05,.27,1.32,.16,.032,M.copper);
- if(tier>1)gaugeUnit(g,-.34,1.42,.3,.13,.85,-.4-tier*.25);
+ // downpipe from throat into the drum lid, with valve and gauge.
+ // A collar cone seals the funnel throat (r .16) to the pipe (r .085),
+ // and the pipe ends inside the drum at every tier, placed included.
+ var throatCollar=lathe([[.085,0],[.13,.1],[.175,.22]],trim,20);
+ throatCollar.position.y=baseY-.04;g.add(throatCollar);
+ pipeF(g,[[0,baseY+.34,0],[0,1.0,0]],.085,M.copper);
+ valveWheel(g,.3,1.18,.18,.14,M.brass,0,.7);
+ strut(g,.08,1.18,.05,.27,1.18,.16,.032,M.copper);
+ if(tier>1){gaugeUnit(g,-.34,1.42,.3,.13,.85,-.4-tier*.25);
+  strut(g,-.34,1.24,.3,-.06,1.3,.05,.03,M.copper);}
  if(tier>1){
   // twin upper funnel on three struts from the rim band
   var miniR=R*.46,miniBase=H+.34,miniH=H*.44;
@@ -1789,12 +1904,17 @@ function collectorUnit(tier,R,H,seed){
   for(var mp=0;mp<3;mp++){var ma=mp/3*Math.PI*2+.4;
    strut(g,Math.cos(ma)*R*.9,baseY+coneH*.92,Math.sin(ma)*R*.9,
     Math.cos(ma)*miniR*.55,miniBase+miniH*.4,Math.sin(ma)*miniR*.55,.03,M.brass);}
-  pipeF(g,[[0,miniBase+.06,0],[0,baseY+coneH*.55,0]],.055,M.copper);
+  var miniCollar=lathe([[.055,0],[.09,.08],[.12,.16]],M.brass,16);
+  miniCollar.position.y=miniBase-.04;g.add(miniCollar);
+  g.add(pipe([[0,miniBase+.24,0],[0,baseY+coneH*.72,0]],.055,M.copper,true));
+  var miniNoz=cyl(.04,.07,.14,M.brass,10);
+  miniNoz.position.y=baseY+coneH*.72-.05;g.add(miniNoz);
  }
  if(tier>2){
   var ring3=torus(R*.38,.035,M.brass);ring3.rotation.x=Math.PI/2;
   ring3.position.y=baseY+coneH*.42;g.add(ring3);
   strut(g,R*.94,baseY+coneH*.9,0,R*.94,H+.72,0,.035,M.steelDark);
+  strut(g,R*.88,baseY+coneH*.94,0,R*.94,H+.4,0,.028,M.steelDark);
   lampHead(g,R*.94,H+.78,0,.85);
  }
  return g;
@@ -1805,12 +1925,18 @@ function buildCollectors(){
  for(var i=0;i<n;i++){
   var cp=collectorPos(i),tier=tierOf(S.collectors,i);
   var R=1.24+tier*.16,H=2.45+tier*.4;
-  var g=collectorUnit(tier,R,H,i+1);
+  var g=collectorUnit(tier,R,H,i+1,{x:cp.x,z:cp.z,y:cp.y,rot:0});
   g.position.set(cp.x,cp.y,cp.z);
-  // outlet pipe from the drum down to the manifold line
-  pipeF(g,[[0,.62,.42],[.28,.46,1.9],[.2,.56,3.4],[.16,.62,4.58]],
+  // outlet pipe from the drum to the manifold centreline, computed from
+  // the terrain at the tee so the flange lands on the manifold pipe
+  var endY=groundH(cp.x+.16,-4.4)+.38-cp.y;
+  pipeF(g,[[0,.62,.42],[.28,.46,1.9],[.2,(.56+endY)/2,3.4],[.16,endY,4.6]],
    .05+tier*.018,M.copper);
-  strut(g,.24,.02,2.6,.23,.5,2.6,.04,M.woodDark);
+  var supY=.46+((.56+endY)/2-.46)*.47;
+  var supBot=groundH(cp.x+.24,-6.4)-cp.y-.18;
+  strut(g,.24,supBot,2.6,.23,supY,2.6,.04,M.woodDark);
+  var supPad=cyl(.14,.17,.14,M.concrete,10);
+  supPad.position.set(.24,supBot+.1,2.6);g.add(supPad);
   mergeStatic(g);
   dyn.collectors.add(g);
  }
@@ -1826,8 +1952,15 @@ function buildCollectors(){
   collar.position.set(p[0],p[1],p[2]);man.add(collar);});
  for(var vi=0;vi<n;vi++){var vp=collectorPos(vi);
   var vy=groundH(vp.x+.16,-4.4)+.38;
+  var tee=cyl(.105,.105,.16,M.brass,12);tee.rotation.z=Math.PI/2;
+  tee.position.set(vp.x+.16,vy,-4.4);man.add(tee);
   strut(man,vp.x+.16,vy,-4.4,vp.x+.16,vy+.34,-4.22,.032,M.copper);
   valveWheel(man,vp.x+.16,vy+.42,-4.16,.15,M.brass,.5,0);}
+ var manY0=manPts[0][1],manBot=groundH(-5.4,-4.4);
+ pipeF(man,[[-5,manY0,-4.4],[-5.4,manY0-.16,-4.4],[-5.4,manBot-.12,-4.4]],.075,M.copper);
+ var manBox=rbox(.4,.3,.4,M.plate,.04);manBox.position.set(-5.4,manBot+.08,-4.4);man.add(manBox);
+ valveWheel(man,-5.4,manY0+.28,-4.4,.14,M.brass,.5,0);
+ strut(man,-5.4,manY0-.05,-4.4,-5.4,manY0+.2,-4.4,.03,M.copper);
  mergeStatic(man);
  if(typeof updateDrips==='function')updateDrips();
 }
@@ -1878,15 +2011,21 @@ function tankUnit(tier,R,H,seed,opts){
  // vent pipe off the shoulder with a rain cap
  pipeF(g,[[R*.52,bodyY+H+.12,-R*.3],[R*.66,bodyY+H+.55,-R*.38]],.055,M.copper);
  var ventCap=cyl(.03,.15,.14,M.copperSheet,14);
- ventCap.position.set(R*.66,bodyY+H+.68,-R*.38);g.add(ventCap);
+ ventCap.position.set(R*.66,bodyY+H+.72,-R*.38);g.add(ventCap);
+ strut(g,R*.66,bodyY+H+.5,-R*.38,R*.66,bodyY+H+.72,-R*.38,.032,M.copper);
  // overflow pipe down the back-right side to a drain grate
  if(!opts.simple){
-  pipeF(g,[[R*.78,bodyY+H-.28,-R*.55],[R*1.14,bodyY+H-.5,-R*.72],
-   [R*1.16,.5,-R*.74],[R*1.16,.22,-R*.74]],.05,M.copper);
+  g.add(pipe([[R*.78,bodyY+H-.28,-R*.55],[R*1.14,bodyY+H-.5,-R*.72],
+   [R*1.16,.5,-R*.74],[R*1.16,.3,-R*.74]],.05,M.copper,true));
+  jointBall(g,R*1.14,bodyY+H-.5,-R*.72,.06,M.brass);
+  var ovNoz=cyl(.035,.065,.14,M.brass,10);
+  ovNoz.position.set(R*1.16,.24,-R*.74);g.add(ovNoz);
+  var gratePad=cyl(.3,.37,.55,M.concrete,16);
+  gratePad.position.set(R*1.16,-.2,-R*.74);g.add(gratePad);
   var grate=cyl(.2,.22,.05,M.plate,16);
-  grate.position.set(R*1.16,.05,-R*.74);g.add(grate);
+  grate.position.set(R*1.16,.09,-R*.74);g.add(grate);
   var grateBars=[];
-  for(var gb=0;gb<4;gb++)grateBars.push([R*1.16-.12+gb*.08,.09,-R*.74,.035,.03,.3]);
+  for(var gb=0;gb<4;gb++)grateBars.push([R*1.16-.12+gb*.08,.13,-R*.74,.035,.03,.3]);
   instanced(g,unitBoxGeo(),M.steelDark,grateBars);}
  // sight glass with live level, brass fittings and guard rods
  var glassR=.075+tier*.018,sx=R*.52,sz=R*.85;
@@ -1899,17 +2038,21 @@ function tankUnit(tier,R,H,seed,opts){
  var water=new THREE.Mesh(
   new THREE.CylinderGeometry(glassR*.7,glassR*.7,1,12),wm);
  water.position.set(sx,.55,sz);water.userData.keep=true;g.add(water);
- // outlet valve at the front base
- pipeF(g,[[0,.58,R*.92],[0,.58,R*1.14]],.07,M.copper);
+ // outlet valve at the front base, turning down into a buried junction
+ pipeF(g,[[0,.58,R*.92],[0,.58,R*1.14],[0,.3,R*1.42],[0,-.18,R*1.6]],.07,M.copper);
+ var outBox=rbox(.36,.26,.36,M.plate,.04);outBox.position.set(0,.04,R*1.52);g.add(outBox);
  strut(g,0,.58,R*1.14,0,.92,R*1.2,.034,M.copper);
  valveWheel(g,0,1.0,R*1.22,.16,M.brass,.45,0);
- if(tier>1||opts.gauge)
+ if(tier>1||opts.gauge){
   gaugeUnit(g,-R*.44,bodyY+H-.42,R*.86,.17,Math.atan2(-.44,.86),-.9+tier*.4);
+  strut(g,-R*.44,bodyY+H-.68,R*.86,-R*.4,bodyY+H-.68,R*.78,.03,M.copper);}
  if(tier>1){
   // ladder with standoffs and instanced rungs, up the left side
   var lx=-R-.17,lz=R*.3,topY=bodyY+H-.1;
   [-.17,.17].forEach(function(off){
-   strut(g,lx+off,.1,lz,lx+off,topY,lz,.032,M.galv);
+   strut(g,lx+off,-.12,lz,lx+off,topY,lz,.032,M.galv);
+   var lfoot=cyl(.09,.11,.16,M.concrete,10);
+   lfoot.position.set(lx+off,-.02,lz);g.add(lfoot);
    strut(g,lx+off,topY,lz,-R*.72,bodyY+H+.05,lz,.028,M.galv);});
   var rungs=[],rungN=Math.max(5,Math.round(H*2.4));
   for(var rn=0;rn<rungN;rn++)
@@ -1933,11 +2076,14 @@ function buildTanks(){
   tankWaters.push({mesh:t.water,H:H});
   if(i<n-1){
    pipeF(t.g,[[R*.85,.72,-.3],[1.75,.6,-.3],[2.72,.72,-.3]],.07,M.copper);
-   strut(t.g,1.75,.02,-.3,1.75,.56,-.3,.04,M.woodDark);
+   var icBot=groundH(tp.x+1.75,-3.9)-tp.y-.18;
+   strut(t.g,1.75,icBot,-.3,1.75,.56,-.3,.04,M.woodDark);
+   var icPad=cyl(.14,.17,.14,M.concrete,10);
+   icPad.position.set(1.75,icBot+.1,-.3);t.g.add(icPad);
   }
   if(tier>2){
-   strut(t.g,0,H+1.15,0,0,H+1.5,0,.035,M.steelDark);
-   lampHead(t.g,0,H+1.56,0,.9);
+   strut(t.g,.48,H+.68,0,.48,H+1.32,0,.035,M.steelDark);
+   lampHead(t.g,.48,H+1.38,0,.9);
   }
   mergeStatic(t.g);
   dyn.tanks.add(t.g);
@@ -1989,21 +2135,26 @@ function buildFilter(){
   var cap=lathe([[0,-.09],[chamberR*.7,-.09],[chamberR*1.12,-.02],
    [chamberR*1.12,.09],[0,.09]],M.brass,26);
   cap.position.y=y;g.add(cap);});
+ [chY-chH/2-.16,chY+chH/2+.16].forEach(function(y){
+  var flangeRing=cyl(chamberR+.2,chamberR+.2,.07,M.brass,26);
+  flangeRing.position.y=y;g.add(flangeRing);});
  var tieRods=[],tieNuts=[];
  for(var tr=0;tr<6;tr++){var ta=tr/6*Math.PI*2+.26;
   var trx=Math.cos(ta)*(chamberR+.13),trz=Math.sin(ta)*(chamberR+.13);
-  tieRods.push([trx,chY,trz,.026,chH+.34,.026]);
-  [chY-chH/2-.2,chY+chH/2+.2].forEach(function(y){
+  tieRods.push([trx,chY,trz,.026,chH+.52,.026]);
+  [chY-chH/2-.24,chY+chH/2+.24].forEach(function(y){
    tieNuts.push([trx,y,trz,.05,.06,.05,0,ta,0]);});}
  instanced(g,boltGeo,M.steel,tieRods);
  instanced(g,boltGeo,M.brass,tieNuts);
  if(tier>=1){
   // brass columns carrying the crown ring
   for(var i=0;i<3;i++){var a=i/3*6.28+.5;
-   strut(g,Math.cos(a)*1.02,.26,Math.sin(a)*1.02,
+   strut(g,Math.cos(a)*1.02,.34,Math.sin(a)*1.02,
     Math.cos(a)*1.02,shellY+H*.82,Math.sin(a)*1.02,.075,M.brass);
-   var foot=cyl(.14,.17,.12,M.concrete,12);
-   foot.position.set(Math.cos(a)*1.02,.06,Math.sin(a)*1.02);g.add(foot);}
+   strut(g,Math.cos(a)*1.02,shellY+H*.82,Math.sin(a)*1.02,
+    Math.cos(a)*.78,shellY+H*.82,Math.sin(a)*.78,.035,M.brass);
+   var foot=cyl(.14,.17,.14,M.concrete,12);
+   foot.position.set(Math.cos(a)*1.02,.31,Math.sin(a)*1.02);g.add(foot);}
   var colRing=torus(1.02,.04,M.brass);colRing.rotation.x=Math.PI/2;
   colRing.position.y=shellY+H*.82;g.add(colRing);
  }
@@ -2013,7 +2164,7 @@ function buildFilter(){
   for(var ci=0;ci<3;ci++){var ca=canAngles[ci],
    cx=Math.cos(ca)*1.34,cz=Math.sin(ca)*1.34;
    var canH=1.05+(tier-2)*.55;
-   var cpad=cyl(.36,.4,.14,M.concrete,16);cpad.position.set(cx,.07,cz);g.add(cpad);
+   var cpad=cyl(.36,.42,.5,M.concrete,16);cpad.position.set(cx,-.1,cz);g.add(cpad);
    var can=lathe([[0,0],[.24,0],[.27,.12],[.27,canH-.14],[.2,canH],[0,canH+.08]],
     tier>=3?M.brass:M.copperSheet,22);
    can.position.set(cx,.14,cz);g.add(can);
@@ -2026,7 +2177,7 @@ function buildFilter(){
     M.brass,0,-ca+Math.PI/2);
    strut(g,cx,canH*.62,cz,cx+Math.cos(ca)*.28,canH*.62,cz+Math.sin(ca)*.28,
     .03,M.copper);
-   pipeF(g,[[cx*.8,.62,cz*.8],[cx,.5,cz]],.045,M.copper);}
+   pipeF(g,[[cx*.6,.66,cz*.6],[cx*.82,.6,cz*.82],[cx,.5,cz]],.045,M.copper);}
  }
  if(tier>=3){
   var crown=torus(.62,.07,M.brass);crown.rotation.x=Math.PI/2;
@@ -2038,17 +2189,29 @@ function buildFilter(){
   lampHead(g,0,shellY+H+.58,0,1.05);
  }
  gaugeUnit(g,0,shellY+H-.34,.9,.18,0,-.9+tier*.6);
- // inlet from the tank row, outlet down to the bottler: flanged, supported
- pipeF(g,[[-.82,.78,0],[-1.9,.62,-.6],[-3.1,.52,-1.2]],.07,M.copper);
- strut(g,-1.9,.02,-.6,-1.9,.58,-.6,.04,M.woodDark);
- pipeF(g,[[.42,.56,.55],[.2,.5,2.6],[-.6,.85,5.2]],.07,M.copper);
- strut(g,.2,.02,2.6,.2,.46,2.6,.04,M.woodDark);
+ strut(g,0,shellY+H-.61,.9,0,shellY+H-.61,.76,.03,M.copper);
+ // inlet lands exactly on the manifold end; outlet runs into the back
+ // of the bottler head. Both supported on posts footed in the terrain.
+ var inEndY=groundH(4.5,-4.4)+.38-gy;
+ pipeF(g,[[-.82,.78,0],[-1.9,.5,-.6],[-3.1,inEndY,-1.2]],.07,M.copper);
+ var inBot=groundH(x-1.9,z-.6)-gy-.18;
+ strut(g,-1.9,inBot,-.6,-1.9,.46,-.6,.04,M.woodDark);
+ var inPad=cyl(.14,.17,.14,M.concrete,10);inPad.position.set(-1.9,inBot+.1,-.6);g.add(inPad);
+ var outEndY=groundH(5.6,2.2)+2.75-gy;
+ pipeF(g,[[.42,.56,.55],[.2,.5,2.6],[-.9,1.35,4.15],[-1.64,outEndY,4.68]],.07,M.copper);
+ [[.2,2.6,.46],[-.9,4.15,1.3]].forEach(function(sp){
+  var spBot=groundH(x+sp[0],z+sp[1])-gy-.18;
+  strut(g,sp[0],spBot,sp[1],sp[0],sp[2],sp[1],.04,M.woodDark);
+  var spPad=cyl(.14,.17,.14,M.concrete,10);
+  spPad.position.set(sp[0],spBot+.1,sp[1]);g.add(spPad);});
  valveWheel(g,.62,.95,.72,.15,M.brass,.4,.6);
  strut(g,.42,.6,.55,.58,.9,.68,.032,M.copper);
  mergeStatic(g);
  dyn.filter.add(g);
 }
-var BELT_A=new THREE.Vector3(5.6,0,3.4),BELT_B=new THREE.Vector3(11.6,0,8.2);
+var BELT_A=new THREE.Vector3(6.03,0,3.74),BELT_B=new THREE.Vector3(10.86,0,7.61);
+function bottlerNozzleX(lvl){
+ return lvl>=9?-.22:(lvl>=5?0:(lvl>=2?-.34:0));}
 var cachedRoute=null,cachedRouteLen=7.6;
 function refreshRoute(){cachedRoute=routePoints();cachedRouteLen=Math.max(1,routeLength(cachedRoute));}
 function beltPoint(t,out){
@@ -2142,7 +2305,7 @@ function buildBottlerBelt(){
  var hopperBand=torus(.66*hopperScale,.03,M.steelDark);
  hopperBand.rotation.x=Math.PI/2;hopperBand.position.y=3.92;g.add(hopperBand);
  for(var hs=0;hs<4;hs++){var ha=hs/4*Math.PI*2+.4;
-  strut(g,Math.cos(ha)*.72*hopperScale,3.98,Math.sin(ha)*.72*hopperScale,
+  strut(g,Math.cos(ha)*.68*hopperScale,3.98,Math.sin(ha)*.68*hopperScale,
    Math.cos(ha)*headW*.42,3.18,Math.sin(ha)*.68,.032,M.steelDark);}
  // fill nozzles: 1 -> 2 (lv2) -> 3 (lv5) -> 4 (lv9), on a manifold pipe
  var nozzleXs=[0];
@@ -2164,18 +2327,29 @@ function buildBottlerBelt(){
  strut(g,.92,3.2,.6,.92,3.42,.6,.03,M.steelDark);
  lampHead(g,.92,3.48,.6,.8);
  gaugeUnit(g,-.58,2.92,.84,.16,0,-.5-lvl*.12);
- // drive motor under the head, conduit up into the housing
+ strut(g,-.58,2.68,.84,-.58,2.68,.74,.028,M.copper);
+ // drive motor on a legged mount table, shaft coupled into a gearbox
+ // whose conduit rises into the housing
+ var mPlate=rbox(1.0,.07,.74,M.plate,.02);
+ mPlate.position.set(-.55,.585,-.45);mPlate.rotation.y=.5;g.add(mPlate);
+ [[-.95,-.72],[-.15,-.72],[-.95,-.18],[-.15,-.18]].forEach(function(p){
+  strut(g,p[0],.26,p[1],p[0],.56,p[1],.04,M.steelDark);});
  motorUnit(g,-.55,.62,-.45,.95,.5);
+ var gearbox=rbox(.38,.44,.38,M.plate,.04);
+ gearbox.position.set(-.02,.92,-.76);gearbox.rotation.y=.5;g.add(gearbox);
+ strut(g,-.02,.26,-.76,-.02,.72,-.76,.05,M.steelDark);
+ pipeF(g,[[-.02,1.12,-.76],[-.02,2.0,-.72],[-.02,2.64,-.6]],.04,M.steelDark);
  pipeF(g,[[-.62,1.28,-.5],[-.8,2.0,-.55],[-.8,2.62,-.4]],.035,M.steelDark);
  if(lvl>=3){
   var side=tankUnit(1,.4,1.35,37,{simple:true});side.g.position.set(1.5,0,0);
   side.waterMat.userData={owned:true};g.add(side.g);
-  pipeF(g,[[1.05,1.62,0],[1.5,1.78,0]],.05,M.copper);}
+  pipeF(g,[[1.5,1.78,0],[1.05,1.62,0],[1.05,2.62,0],[.75,2.62,0]],.05,M.copper);}
  if(lvl>=6){
   var aux=tankUnit(2,.33,1.1,41,{simple:true});aux.g.position.set(-1.45,0,-.1);
   aux.waterMat.userData={owned:true};g.add(aux.g);
-  pipeF(g,[[-1.05,1.42,-.1],[-1.45,1.54,-.1]],.045,M.copper);
-  gaugeUnit(g,.58,2.92,.84,.14,0,.3+lvl*.08);}
+  pipeF(g,[[-1.45,1.54,-.1],[-1.05,1.42,-.1],[-1.05,2.62,-.1],[-.75,2.62,-.1]],.045,M.copper);
+  gaugeUnit(g,.58,2.92,.84,.14,0,.3+lvl*.08);
+  strut(g,.58,2.71,.84,.58,2.71,.74,.028,M.copper);}
  if(lvl>=7){[-1.12,1.12].forEach(function(px){
    var gpost=rbox(.13,4.5,.13,M.plate,.03);gpost.position.set(px,2.5,-.72);g.add(gpost);
    boltRing(g,px,.32,-.72,.11,4,.032,M.brass);});
@@ -2193,16 +2367,20 @@ function buildBottlerBelt(){
   strut(g,.85,2.15,.68,1.02,2.15,.68,.035,M.copper);}
  if(lvl>=10){
   var crown=torus(.58,.06,M.brass);crown.rotation.x=Math.PI/2;crown.position.y=4.68;g.add(crown);
-  [-.62,.62].forEach(function(px){
-   pipeF(g,[[px,3.2,-.62],[px,4.22,-.62]],.1,M.copper);
-   var stackCap=cyl(.16,.11,.14,M.brass,14);stackCap.position.set(px,4.32,-.62);g.add(stackCap);});
+  [-.88,.88].forEach(function(px){
+   pipeF(g,[[px,3.2,-.68],[px,4.22,-.68]],.1,M.copper);
+   var stackCap=cyl(.16,.11,.14,M.brass,14);stackCap.position.set(px,4.32,-.68);g.add(stackCap);
+   strut(g,px>0?.58:-.58,4.68,0,px,4.3,-.68,.032,M.brass);});
+  strut(g,0,4.68,.58,0,4.3,1.02,.032,M.brass);
   strut(g,0,4.86,-.72,0,5.12,-.72,.035,M.steelDark);
   lampHead(g,0,5.18,-.72,.9);}
- // transfer plate the barrel stands on, diamond-plate steel on legs
+ // transfer plate the barrel stands on, centred between the fill nozzle
+ // the barrel actually uses and the belt tail, on legs to the plinth
+ var nx0=bottlerNozzleX(lvl);
  var transfer=rbox(1.3,.08,1.25,M.plate,.03);
- transfer.position.set(.38,.98,.58);transfer.rotation.y=.42;g.add(transfer);
+ transfer.position.set(.38+nx0*.5,.98,.58);transfer.rotation.y=.42;g.add(transfer);
  [[-.2,.1],[.95,.15],[.1,1.05],[.8,1.0]].forEach(function(p){
-  strut(g,p[0],.26,p[1],p[0],.94,p[1],.045,M.steelDark);});
+  strut(g,p[0]+nx0*.5,.26,p[1],p[0]+nx0*.5,.94,p[1],.045,M.steelDark);});
  mergeStatic(g);
  dyn.bottler.add(g);
  // ---- belt: channel frame, rollers in bearing blocks, return run ----
@@ -2212,7 +2390,7 @@ function buildBottlerBelt(){
  var bg=new THREE.Group();
  var mid=BELT_A.clone().add(BELT_B).multiplyScalar(.5);
  bg.position.set(mid.x,0,mid.z);bg.rotation.y=ang;
- var yA=groundH(BELT_A.x,BELT_A.z)+.92,yB=groundH(BELT_B.x,BELT_B.z)+.92;
+ var yA=groundH(BELT_A.x,BELT_A.z)+.965,yB=groundH(BELT_B.x,BELT_B.z)+.965;
  var pitch=Math.atan2(yA-yB,len);
  var bed=new THREE.Group();bed.position.y=(yA+yB)/2;bed.rotation.x=pitch;bg.add(bed);
  var beltW=.92+blvl*.05,railX=beltW/2+.1;
@@ -2260,22 +2438,47 @@ function buildBottlerBelt(){
  instanced(bed,unitCylGeo,M.rusticSteel,returnRollers);
  // drive drum at the dock end, brass at max level
  var drum=rollerMesh(beltW+.26,.17,blvl>=10?M.brass:M.copperSheet);
- drum.position.set(0,-.07,len/2+.14);bed.add(drum);
+ drum.position.set(0,-.115,len/2-.05);bed.add(drum);
  coreRollers.push({mesh:drum,r:.17});
  var tailDrum=rollerMesh(beltW+.2,.14,M.copperSheet);
- tailDrum.position.set(0,-.08,-len/2-.12);bed.add(tailDrum);
+ tailDrum.position.set(0,-.085,-len/2+.05);bed.add(tailDrum);
  coreRollers.push({mesh:tailDrum,r:.14});
+ // roller bridge plates from each bed end to the transfer plate / dock
+ // deck, tops flush with the belt surface, posted at the far corners
+ [-1,1].forEach(function(es){
+  var bz=es*(len/2+.3);
+  var bridge=rbox(beltW,.05,.68,M.plate,.02);
+  bridge.position.set(0,.03,bz);bed.add(bridge);
+  [-railX,railX].forEach(function(px){
+   var brail=rbox(.06,.16,.68,M.plate,.02);
+   brail.position.set(px,.1,bz);bed.add(brail);});
+  for(var bri=0;bri<3;bri++){
+   var br=rollerMesh(beltW-.06,.055,M.steel);
+   br.position.set(0,0,bz-.22+bri*.22);bed.add(br);
+   coreRollers.push({mesh:br,r:.055});}
+  var farZ=es*(len/2+.56),farWy=lerp(yA,yB,(farZ+len/2)/len);
+  [-1,1].forEach(function(sd){
+   var px=sd*(railX-.08);
+   var wx3=mid.x+px*Math.cos(ang)+farZ*Math.sin(ang),
+       wz3=mid.z-px*Math.sin(ang)+farZ*Math.cos(ang);
+   var botY=es>0?groundH(13.2,9.6)+.9:groundH(wx3,wz3)-.15;
+   strut(bg,px,botY,farZ,px,farWy-.02,farZ,.045,M.steelDark);});
+ });
  function beltMotor(lz){
   var wy=lerp(yA,yB,(lz+len/2)/len);
-  var mount=rbox(.62,.08,.72,M.plate,.02);
-  mount.position.set(railX+.42,wy-.52,lz);bg.add(mount);
-  motorUnit(bg,railX+.42,wy-.48,lz,.92,Math.PI/2);
-  pipeF(bg,[[railX+.2,wy-.16,lz],[railX+.05,wy-.02,lz]],.04,M.steelDark);}
+  var motorY=wy+.035-rollerR-.313;
+  var mount=rbox(.78,.08,.72,M.plate,.02);
+  mount.position.set(railX+.34,motorY-.04,lz);bg.add(mount);
+  motorUnit(bg,railX+.42,motorY,lz,.92,Math.PI);
+  strut(bg,railX+.68,motorY-.06,lz-.3,railX,wy-.2,lz-.3,.035,M.steelDark);
+  strut(bg,railX+.68,motorY-.06,lz+.3,railX,wy-.2,lz+.3,.035,M.steelDark);
+  pipeF(bg,[[railX+.2,motorY+.36,lz],[railX+.05,wy-.02,lz]],.04,M.steelDark);}
  if(blvl>=3)beltMotor(len/2-.4);
  if(blvl>=5)beltMotor(0);
  if(blvl>=9)beltMotor(-len/2+.4);
  if(blvl>=7){var lz2=-len/4,wy2=lerp(yA,yB,(lz2+len/2)/len);
-  var wx2=mid.x+Math.sin(ang)*lz2,wz2=mid.z+Math.cos(ang)*lz2,gh2=groundH(wx2,wz2);
+  var wx2=mid.x-(railX+.42)*Math.cos(ang)+Math.sin(ang)*lz2,
+      wz2=mid.z+(railX+.42)*Math.sin(ang)+Math.cos(ang)*lz2,gh2=groundH(wx2,wz2);
   var postH=Math.max(.6,wy2+1.5-gh2);
   strut(bg,-(railX+.42),gh2,lz2,-(railX+.42),gh2+postH,lz2,.05,M.steelDark);
   strut(bg,-(railX+.42),gh2+postH,lz2,-(railX+.05),gh2+postH+.12,lz2,.035,M.steelDark);
@@ -2284,27 +2487,33 @@ function buildBottlerBelt(){
   lfoot.position.set(-(railX+.42),gh2+.07,lz2);bg.add(lfoot);}
  if(blvl>=10){
   strut(bg,railX+.32,yB-.1,len/2+.12,railX+.32,yB+.72,len/2+.12,.04,M.steelDark);
+  strut(bg,railX,yB+.02,len/2,railX+.32,yB-.06,len/2+.12,.035,M.steelDark);
+  var beaconPlate=rbox(.5,.06,.3,M.plate,.02);
+  beaconPlate.position.set(railX+.16,yB-.12,len/2+.1);bg.add(beaconPlate);
   lampHead(bg,railX+.32,yB+.78,len/2+.12,.95);}
  var legPairs=4+Math.floor(blvl/3),legTops=[];
  for(var j=0;j<legPairs;j++){var t=legPairs===1?.5:j/(legPairs-1);
   var lz=-len/2+t*len;
   var wy=lerp(yA,yB,t);
   var wx=mid.x+Math.sin(ang)*lz,wz=mid.z+Math.cos(ang)*lz;
-  var gh=groundH(wx,wz);
-  legTops.push({lz:lz,wy:wy,gh:gh});
+  var gh=groundH(wx,wz),footGh={};
   [-1,1].forEach(function(s){
    var px=s*(railX-.04);
-   strut(bg,px,gh+.05,lz,px,wy-.14,lz,.055,M.woodDark);
-   var foot=cyl(.15,.18,.13,M.concrete,10);
-   foot.position.set(px,gh+.06,lz);bg.add(foot);
+   var fx=mid.x+px*Math.cos(ang)+lz*Math.sin(ang),
+       fz=mid.z-px*Math.sin(ang)+lz*Math.cos(ang);
+   var fgh=groundH(fx,fz);footGh[s]=fgh;
+   strut(bg,px,fgh-.12,lz,px,wy-.14,lz,.055,M.woodDark);
+   var foot=cyl(.15,.18,.16,M.concrete,10);
+   foot.position.set(px,fgh+.04,lz);bg.add(foot);
    var collar2=cyl(.085,.085,.12,M.brass,10);
    collar2.position.set(px,wy-.34,lz);bg.add(collar2);});
-  strut(bg,-(railX-.04),gh+.32,lz,railX-.04,wy-.3,lz,.03,M.steelDark);
-  strut(bg,railX-.04,gh+.32,lz,-(railX-.04),wy-.3,lz,.03,M.steelDark);}
+  legTops.push({lz:lz,wy:wy,gh:gh,fgh:footGh});
+  strut(bg,-(railX-.04),footGh[-1]+.34,lz,railX-.04,wy-.3,lz,.03,M.steelDark);
+  strut(bg,railX-.04,footGh[1]+.34,lz,-(railX-.04),wy-.3,lz,.03,M.steelDark);}
  for(var lj=0;lj<legTops.length-1;lj++){
   var A=legTops[lj],B=legTops[lj+1];
   [-1,1].forEach(function(s){var px=s*(railX-.04);
-   strut(bg,px,A.gh+.4,A.lz,px,B.wy-.34,B.lz,.026,M.steelDark);});}
+   strut(bg,px,A.fgh[s]+.42,A.lz,px,B.wy-.34,B.lz,.026,M.steelDark);});}
  mergeStatic(bg);
  dyn.belt.add(bg);
 }
@@ -2344,7 +2553,10 @@ var dockCrateMeshes=[];
  var edge2=rbox(5.5,.3,.18,M.woodDark,.03);edge2.position.set(0,.78,-1.86);g.add(edge2);
  [[-2.45,-1.55],[2.45,-1.55],[-2.45,1.55],[2.45,1.55],[0,-1.55],[0,1.55]]
  .forEach(function(p){
-  var post=cyl(.12,.15,1.9,M.bark,12);post.position.set(p[0],-.05,p[1]);g.add(post);
+  var cs=Math.cos(-.72),sn=Math.sin(-.72);
+  var botY=groundH(x+p[0]*cs+p[1]*sn,z-p[0]*sn+p[1]*cs)-gy-.4;
+  var post=cyl(.12,.15,.85-botY,M.bark,12);
+  post.position.set(p[0],(.85+botY)/2,p[1]);g.add(post);
   var collar3=torus(.14,.03,M.steelDark);collar3.rotation.x=Math.PI/2;
   collar3.position.set(p[0],.62,p[1]);g.add(collar3);});
  strut(g,-2.45,-.5,1.55,0,.55,1.55,.045,M.woodDark);
@@ -2360,23 +2572,24 @@ var dockCrateMeshes=[];
  // crates (Kenney boxes swap in when loaded) + waiting barrels
  [[-1.9,-.9],[-1.15,-1],[-1.55,-.15]].forEach(function(p,i){
   var crate=rbox(.72,.72,.72,i?M.wood:M.woodDark,.04);
-  crate.position.set(p[0],1.28,p[1]);crate.rotation.y=i*.3;g.add(crate);
+  crate.position.set(p[0],1.265,p[1]);crate.rotation.y=i*.3;g.add(crate);
   crate.userData.keep=true;dockCrateMeshes.push(crate);});
- var b1=barrelMesh(1);b1.position.set(2.1,.92,-1.1);g.add(b1);
- var b2=barrelMesh(0);b2.position.set(1.35,.92,-1.25);g.add(b2);
- var b3=barrelMesh(2);b3.position.set(1.78,.92,-.32);g.add(b3);
+ var b1=barrelMesh(1);b1.position.set(2.1,.905,-1.1);g.add(b1);
+ var b2=barrelMesh(0);b2.position.set(1.35,.905,-1.25);g.add(b2);
+ var b3=barrelMesh(2);b3.position.set(1.78,.905,-.32);g.add(b3);
  // coiled hose and a hand cart by the lamp
  [.3,.24,.18].forEach(function(r,i){
   var coil=torus(r,.045,M.rubber);coil.rotation.x=Math.PI/2;
   coil.position.set(-.4,.95+i*.085,1.25);g.add(coil);});
- var cartBed=rbox(.95,.07,1.3,M.plate,.02);cartBed.position.set(.75,1.06,1.15);
+ var cartBed=rbox(.95,.07,1.3,M.plate,.02);cartBed.position.set(.75,1.14,1.15);
  cartBed.rotation.x=.1;g.add(cartBed);
  [-.42,.42].forEach(function(px){
   var wheel=cyl(.21,.21,.07,M.rubber,18);wheel.rotation.z=Math.PI/2;
-  wheel.position.set(.75+px,1.06,1.62);g.add(wheel);
+  wheel.position.set(.75+px,1.115,1.62);g.add(wheel);
   var hub=cyl(.08,.08,.09,M.brass,12);hub.rotation.z=Math.PI/2;
-  hub.position.set(.75+px,1.06,1.62);g.add(hub);
-  strut(g,.75+px,1.02,.62,.75+px,.92,.3,.03,M.steelDark);});
+  hub.position.set(.75+px,1.115,1.62);g.add(hub);
+  strut(g,.75+px,1.115,1.62,.75+px,1.1,1.2,.03,M.steelDark);
+  strut(g,.75+px,1.08,.62,.75+px,.905,.3,.03,M.steelDark);});
  // lamp post with shaded head
  strut(g,2.45,.9,1.45,2.45,3.85,1.45,.06,M.steelDark);
  var lampBase=cyl(.17,.21,.3,M.concrete,12);lampBase.position.set(2.45,1.02,1.45);g.add(lampBase);
@@ -2416,26 +2629,35 @@ var dockCrateMeshes=[];
  instanced(t,unitBoxGeo(),M.steel,grilleBars);
  var bumper=rbox(2.15,.2,.14,M.steel,.04);bumper.position.set(0,.72,2.68);t.add(bumper);
  var bumperR=rbox(2.15,.2,.14,M.steel,.04);bumperR.position.set(0,.72,-2.86);t.add(bumperR);
+ [-.7,.7].forEach(function(px){
+  strut(t,px,.72,2.62,px,.78,2.3,.04,M.steelDark);
+  strut(t,px,.72,-2.8,px,.78,-2.5,.04,M.steelDark);});
  [-.78,.78].forEach(function(px){
   var bucket=cyl(.16,.13,.16,M.brass,16);bucket.rotation.x=Math.PI/2;
   bucket.position.set(px,1.62,2.6);t.add(bucket);
   var hl=cyl(.125,.125,.06,M.lamp,16);hl.rotation.x=Math.PI/2;
   hl.position.set(px,1.62,2.69);t.add(hl);});
  [[-1.02,1.8],[1.02,1.8],[-1.02,-1.85],[1.02,-1.85]].forEach(function(p){
+  // each wheel meets the terrain under it (suspension travel)
+  var cs=Math.cos(-.72+Math.PI),sn=Math.sin(-.72+Math.PI);
+  var wy=.52+groundH(tx+p[0]*cs+p[1]*sn,tz-p[0]*sn+p[1]*cs)-groundH(tx,tz);
   var wheel=cyl(.52,.52,.34,M.rubber,24);wheel.rotation.z=Math.PI/2;
-  wheel.position.set(p[0],.52,p[1]);t.add(wheel);
+  wheel.position.set(p[0],wy,p[1]);t.add(wheel);
   var tread=torus(.52,.045,M.rubber);tread.rotation.y=Math.PI/2;
-  tread.position.set(p[0],.52,p[1]);t.add(tread);
+  tread.position.set(p[0],wy,p[1]);t.add(tread);
   var hub=cyl(.21,.21,.38,M.brass,16);hub.rotation.z=Math.PI/2;
-  hub.position.set(p[0],.52,p[1]);t.add(hub);
+  hub.position.set(p[0],wy,p[1]);t.add(hub);
+  strut(t,p[0]*.55,.72,p[1],p[0],wy,p[1],.05,M.steelDark);
   var lugs=[];
   for(var li=0;li<6;li++){var la=li/6*Math.PI*2;
-   lugs.push([p[0]+(p[0]>0?.2:-.2),.52+Math.cos(la)*.13,p[1]+Math.sin(la)*.13,
+   lugs.push([p[0]+(p[0]>0?.2:-.2),wy+Math.cos(la)*.13,p[1]+Math.sin(la)*.13,
     .05,.05,.05,0,0,Math.PI/2]);}
   instanced(t,boltGeo,M.steelDark,lugs);
   var arch=torus(.62,.07,M.greenBox);arch.rotation.y=Math.PI/2;
   arch.position.set(p[0]*1.02,.58,p[1]);t.add(arch);});
- pipeF(t,[[.8,.62,2.2],[.92,.5,.6],[.92,.46,-2.4]],.055,M.steelDark);
+ t.add(pipe([[.8,.62,2.2],[.92,.5,.6],[.92,.46,-2.42]],.055,M.steelDark,true));
+ var exhaustTip=cyl(.045,.07,.16,M.steel,10);exhaustTip.rotation.x=Math.PI/2;
+ exhaustTip.position.set(.92,.46,-2.48);t.add(exhaustTip);
  var tb=barrelMesh(1);tb.position.set(-.5,1.1,-1.7);t.add(tb);
  var tb2=barrelMesh(0);tb2.position.set(.5,1.1,-.75);t.add(tb2);
  var tb3=barrelMesh(2);tb3.position.set(-.48,1.1,-.7);t.add(tb3);
@@ -3099,24 +3321,32 @@ var SLOTS=[];
 })();
 function slotUnlocked(slot){return !slot||!slot.terrace||terraceUnlocked(slot.terrace);}
 function slotById(id){for(var i=0;i<SLOTS.length;i++)if(SLOTS[i].id===id)return SLOTS[i];return null;}
+// pieces on a terrace deck stand on the plank top, not sunk into it
+function slotBaseY(slot){return slot.h+(slot.terrace?.09:0);}
 function slotOccupant(slotId,exceptId){
  var found=null;placedList().forEach(function(p){
   if(p.slot===slotId&&p.id!==exceptId)found=p;});return found;
 }
 var segBeltTex=null;
-function makePlacedMesh(type,seed){
+function makePlacedMesh(type,seed,slot,rot){
  seed=seed||3;
  if(type==='collector'){
-  var g=collectorUnit(1,1.05,2.2,seed);
+  var site=slot?{x:slot.x,z:slot.z,y:slotBaseY(slot),rot:rot||0,
+   deck:!!slot.terrace}:null;
+  var g=collectorUnit(1,1.05,2.2,seed,site);
   // outlet stub with valve, ready for the feed pipe home
   pipeF(g,[[0,.6,.42],[.45,.34,1.05],[.85,.16,1.55]],.055,M.copper);
   valveWheel(g,.5,.62,1.02,.13,M.brass,.5,.4);
   strut(g,.45,.36,1.05,.48,.56,1.02,.03,M.copper);
-  // weather vane and a small lamp so placed collectors read at night
-  strut(g,.98,2.1,0,.98,2.95,0,.03,M.steelDark);
+  // weather vane and a small lamp on footed poles braced to the funnel
+  strut(g,.98,-.08,0,.98,2.95,0,.03,M.steelDark);
+  strut(g,.98,2.24,0,.9,2.18,0,.024,M.steelDark);
+  var vaneFoot=cyl(.11,.14,.16,M.concrete,10);vaneFoot.position.set(.98,.02,0);g.add(vaneFoot);
   var vane=rbox(.52,.2,.035,M.copperSheet,.02);vane.position.set(1.16,2.86,0);g.add(vane);
   var vaneTail=rbox(.2,.3,.035,M.brass,.02);vaneTail.position.set(.82,2.86,0);g.add(vaneTail);
-  strut(g,-.98,2.05,0,-.98,2.55,0,.03,M.steelDark);
+  strut(g,-.98,-.08,0,-.98,2.55,0,.03,M.steelDark);
+  strut(g,-.98,2.24,0,-.9,2.18,0,.024,M.steelDark);
+  var lampFoot=cyl(.11,.14,.16,M.concrete,10);lampFoot.position.set(-.98,.02,0);g.add(lampFoot);
   lampHead(g,-.98,2.62,0,.75);
   return mergeStatic(g);
  }
@@ -3129,24 +3359,24 @@ function makePlacedMesh(type,seed){
   var lampMat=new THREE.MeshStandardMaterial({color:0x8a7a5a,
    emissive:0xff9d3c,emissiveIntensity:.15,roughness:.4});
   lampMat.userData={owned:true};
-  strut(g2,.52,H2+.28,-.3,.58,H2+.82,-.34,.032,M.steelDark);
+  strut(g2,.4,H2+.02,-.23,.58,H2+.82,-.34,.032,M.steelDark);
   lampHead(g2,.58,H2+.9,-.34,.8,lampMat);
   g2.userData.lampMat=lampMat;
   pipeF(g2,[[-R2*.72,.5,.3],[-1.25,.34,.62],[-1.62,.16,1.0]],.055,M.copper);
   return mergeStatic(g2);
  }
- // belt segment, 2.8 long along local z, built like the core line
+ // belt segment, 2.94 long along local z, built like the core line
  var g3=new THREE.Group();
  if(!segBeltTex)segBeltTex=beltCanvasTex(4,3.6);
  groundDress(g3,1.5,0,seed+9);
  var bedMat=std({map:segBeltTex,roughness:.9,color:0xb8c0c2,
   normalMap:TS.plate.normalMap});bedMat.userData={owned:true};
- var bed=rbox(.94,.07,2.8,bedMat,.02);bed.position.y=.93;g3.add(bed);
- var ret=rbox(.88,.04,2.8,M.rubber,.015);ret.position.y=.6;g3.add(ret);
+ var bed=rbox(.94,.07,2.94,bedMat,.02);bed.position.y=.93;g3.add(bed);
+ var ret=rbox(.88,.04,2.94,M.rubber,.015);ret.position.y=.6;g3.add(ret);
  [-.56,.56].forEach(function(px){
-  var rail=rbox(.07,.2,2.8,M.plate,.025);rail.position.set(px,.9,0);g3.add(rail);
-  var cap=rbox(.12,.045,2.8,M.brass,.015);cap.position.set(px,1.03,0);g3.add(cap);
-  var bot=rbox(.12,.045,2.8,M.steelDark,.015);bot.position.set(px,.78,0);g3.add(bot);});
+  var rail=rbox(.07,.2,2.94,M.plate,.025);rail.position.set(px,.9,0);g3.add(rail);
+  var cap=rbox(.12,.045,2.94,M.brass,.015);cap.position.set(px,1.03,0);g3.add(cap);
+  var bot=rbox(.12,.045,2.94,M.steelDark,.015);bot.position.set(px,.78,0);g3.add(bot);});
  g3.userData.rollers=[];
  var bearings=[],cross=[];
  for(var i=0;i<4;i++){
@@ -3155,16 +3385,21 @@ function makePlacedMesh(type,seed){
   g3.userData.rollers.push({mesh:r,r:.09});
   [-.56,.56].forEach(function(px){bearings.push([px,.83,rz,.14,.17,.14]);});
   cross.push([0,.7,rz,1.2,.06,.08]);}
- [-1.44,1.44].forEach(function(rz2){
-  var drum=rollerMesh(1.16,.14,M.copperSheet);
-  drum.position.set(0,.86,rz2);g3.add(drum);
-  g3.userData.rollers.push({mesh:drum,r:.14});
-  [-.56,.56].forEach(function(px){bearings.push([px,.86,rz2,.15,.2,.15]);});});
+ [-1.38,1.38].forEach(function(rz2){
+  var drum=rollerMesh(1.16,.13,M.copperSheet);
+  drum.position.set(0,.835,rz2);g3.add(drum);
+  g3.userData.rollers.push({mesh:drum,r:.13});
+  [-.56,.56].forEach(function(px){bearings.push([px,.835,rz2,.15,.2,.15]);});});
  instanced(g3,unitBoxGeo(),M.plate,bearings);
  instanced(g3,unitBoxGeo(),M.steelDark,cross);
  [[-.48,-1.2],[.48,-1.2],[-.48,1.2],[.48,1.2]].forEach(function(p){
-  strut(g3,p[0],.06,p[1],p[0],.8,p[1],.05,M.woodDark);
-  var foot=cyl(.14,.17,.12,M.concrete,10);foot.position.set(p[0],.06,p[1]);g3.add(foot);
+  var legBot=-.08;
+  if(slot&&!slot.terrace){
+   var cs=Math.cos(rot||0),sn=Math.sin(rot||0);
+   legBot=groundH(slot.x+p[0]*cs+p[1]*sn,slot.z-p[0]*sn+p[1]*cs)-slot.h-.14;}
+  strut(g3,p[0],legBot,p[1],p[0],.8,p[1],.05,M.woodDark);
+  var foot=cyl(.14,.17,.16,M.concrete,10);
+  foot.position.set(p[0],legBot+.1,p[1]);g3.add(foot);
   var collar4=cyl(.08,.08,.11,M.brass,10);collar4.position.set(p[0],.66,p[1]);g3.add(collar4);});
  strut(g3,-.48,.18,-1.2,.48,.72,-1.2,.028,M.steelDark);
  strut(g3,.48,.18,-1.2,-.48,.72,-1.2,.028,M.steelDark);
@@ -3172,12 +3407,29 @@ function makePlacedMesh(type,seed){
  strut(g3,.48,.18,1.2,-.48,.72,1.2,.028,M.steelDark);
  strut(g3,-.48,.3,-1.2,-.48,.3,1.2,.03,M.woodDark);
  strut(g3,.48,.3,-1.2,.48,.3,1.2,.03,M.woodDark);
- var mount=rbox(.56,.07,.66,M.plate,.02);mount.position.set(.86,.34,0);g3.add(mount);
- motorUnit(g3,.86,.38,0,.85,Math.PI/2);
- pipeF(g3,[[.86,.78,0],[.6,.88,0]],.038,M.steelDark);
+ var mount=rbox(.72,.07,.66,M.plate,.02);mount.position.set(.8,.54,0);g3.add(mount);
+ [[.58,-.26],[1.04,-.26],[.58,.26],[1.04,.26]].forEach(function(p){
+  strut(g3,p[0],-.06,p[1],p[0],.52,p[1],.035,M.steelDark);});
+ motorUnit(g3,.86,.58,0,.85,Math.PI);
+ pipeF(g3,[[.86,.94,0],[.6,.9,0]],.038,M.steelDark);
  return mergeStatic(g3);
 }
 dyn.placed=new THREE.Group();scene.add(dyn.placed);
+// valved manifold post at each terrace anchor: feed pipes end here
+(function anchorPosts(){
+ var g=new THREE.Group();scene.add(g);
+ TERRACES.forEach(function(t){
+  var ax=t.anchor[0],az=t.anchor[1],gy=groundH(ax,az),topY=gy+.85;
+  strut(g,ax,gy-.25,az,ax,topY,az,.06,M.copper);
+  var foot=cyl(.18,.22,.34,M.concrete,12);foot.position.set(ax,gy+.05,az);g.add(foot);
+  var collar=cyl(.11,.11,.14,M.brass,12);collar.position.set(ax,topY-.12,az);g.add(collar);
+  jointBall(g,ax,topY,az,.085,M.brass);
+  valveWheel(g,ax+.24,topY-.3,az,.14,M.brass,0,Math.PI/2);
+  strut(g,ax,topY-.3,az,ax+.22,topY-.3,az,.03,M.copper);
+  pipeF(g,[[ax,gy+.3,az],[ax+.4,gy+.12,az+.3],[ax+.55,gy-.15,az+.45]],.055,M.copper);
+ });
+ mergeStatic(g);
+})();
 var binLampMats=[];
 function rebuildPlaced(){
  if(!dyn.placed)return;
@@ -3185,8 +3437,8 @@ function rebuildPlaced(){
  clearGroup(dyn.placed);binLampMats=[];binWaters=[];placedRollers=[];
  placedList().forEach(function(p){
   var slot=slotById(p.slot);if(!slot)return;
-  var mesh=makePlacedMesh(p.type,p.id+3);
-  mesh.position.set(slot.x,slot.h,slot.z);mesh.rotation.y=p.rot||0;
+  var mesh=makePlacedMesh(p.type,p.id+3,slot,p.rot||0);
+  mesh.position.set(slot.x,slotBaseY(slot),slot.z);mesh.rotation.y=p.rot||0;
   mesh.userData.pid=p.id;
   mesh.traverse(function(o){o.userData.pid=p.id;});
   if(mesh.userData.lampMat)binLampMats.push(mesh.userData.lampMat);
@@ -3194,21 +3446,46 @@ function rebuildPlaced(){
    dynWaterMats.push(mesh.userData.binWater.mat);}
   if(mesh.userData.rollers)mesh.userData.rollers.forEach(function(r){placedRollers.push(r);});
   dyn.placed.add(mesh);
-  // feed pipe from a new-terrace collector/bin back to the core works,
-  // following the ground so the water's path home is visible
-  var terr=slotTerrace(slot);
-  if(terr&&(p.type==='collector'||p.type==='bin')){
-   var ax=terr.anchor[0],az=terr.anchor[1];
-   var y0=slot.h+(p.type==='collector'?.65:.5),y1=groundH(ax,az)+.85;
-   var pts=[];
-   for(var pi=0;pi<=4;pi++){
-    var f=pi/4,px=lerp(slot.x,ax,f),pz=lerp(slot.z,az,f);
-    var deck=terraceAt(px,pz,0);
-    var py=Math.max(lerp(y0,y1,f),groundH(px,pz)+.38,deck?deck.y+.38:0);
-    if(pi===0)py=y0;if(pi===4)py=y1;
-    pts.push([px,py,pz]);
+  // feed pipe from the piece's own outlet stub back to the core works,
+  // on support posts, ending at the terrace anchor manifold
+  if(p.type==='collector'||p.type==='bin'){
+   var stub=p.type==='collector'?[.85,.16,1.55]:[-1.62,.16,1.0];
+   var cs2=Math.cos(p.rot||0),sn2=Math.sin(p.rot||0);
+   var sx=slot.x+stub[0]*cs2+stub[2]*sn2,
+       sz=slot.z-stub[0]*sn2+stub[2]*cs2,
+       sy=slotBaseY(slot)+stub[1];
+   var terr=slotTerrace(slot);
+   var feed=new THREE.Group();
+   if(terr){
+    var ax=terr.anchor[0],az=terr.anchor[1],y1=groundH(ax,az)+.85;
+    var pts=[];
+    for(var pi=0;pi<=10;pi++){
+     var f=pi/10,px=lerp(sx,ax,f),pz=lerp(sz,az,f);
+     var deck=terraceAt(px,pz,0);
+     var baseY=deck?deck.y+.09:groundH(px,pz);
+     var py=Math.max(lerp(sy,y1,f),baseY+.42);
+     if(pi===0)py=sy;if(pi===10)py=y1;
+     pts.push([px,py,pz]);
+    }
+    feed.add(pipe(pts,.055,M.copper));
+    [2,4,6,8].forEach(function(pi2){
+     var pt=pts[pi2],deck2=terraceAt(pt[0],pt[2],0);
+     var footY=(deck2?deck2.y+.09:groundH(pt[0],pt[2]))-.15;
+     if(pt[1]-footY>.5){
+      strut(feed,pt[0],footY,pt[2],pt[0],pt[1]-.03,pt[2],.04,M.woodDark);
+      var fpad=cyl(.13,.16,.14,M.concrete,10);
+      fpad.position.set(pt[0],footY+.12,pt[2]);feed.add(fpad);
+      jointBall(feed,pt[0],pt[1],pt[2],.075,M.brass);}});
+   }else{
+    var dirx=sx-slot.x,dirz=sz-slot.z,dl=Math.hypot(dirx,dirz)||1;
+    var ex=sx+dirx/dl*.8,ez=sz+dirz/dl*.8,ey=groundH(ex,ez);
+    feed.add(pipe([[sx,sy,sz],[(sx+ex)/2,Math.max(sy,ey+.3),(sz+ez)/2],
+     [ex,ey-.14,ez]],.055,M.copper));
+    var jbox=rbox(.38,.28,.38,M.plate,.04);
+    jbox.position.set(ex,ey+.06,ez);feed.add(jbox);
    }
-   dyn.placed.add(pipe(pts,.055,M.copper));
+   mergeStatic(feed);
+   dyn.placed.add(feed);
   }
  });
  updateSlotMarkers();if(typeof refreshRoute==='function')refreshRoute();
@@ -3245,12 +3522,15 @@ function updateSlotMarkers(){
 // bottler with a 2-opt tidy-up: the line always takes a sensible full route
 // through each segment, entering and leaving along its own direction.
 function routePoints(){
- var start=new THREE.Vector3(5.44,groundH(5.6,2.2)+1.02,2.39);
+ var nx0=bottlerNozzleX(S.bottler);
+ var start=new THREE.Vector3(
+  5.6+nx0*Math.cos(-.72)+.25*Math.sin(-.72),groundH(5.6,2.2)+1.02,
+  2.2-nx0*Math.sin(-.72)+.25*Math.cos(-.72));
  var core=new THREE.Vector3(BELT_A.x,groundH(BELT_A.x,BELT_A.z)+1.02,BELT_A.z);
- var dock=new THREE.Vector3(BELT_B.x,groundH(BELT_B.x,BELT_B.z)+1.02,BELT_B.z);
+ var dock=new THREE.Vector3(11.92,groundH(13.2,9.6)+.905,8.48);
  var belts=placedList().filter(function(p){return p.type==='belt';})
   .map(function(p){var s=slotById(p.slot);
-   return{piece:p,slot:s,center:new THREE.Vector3(s.x,s.h+1.02,s.z)};})
+   return{piece:p,slot:s,center:new THREE.Vector3(s.x,slotBaseY(s)+.965,s.z)};})
   .filter(function(b){return b.slot;});
  var ordered=[],remaining=belts.slice(),cursor=core;
  while(remaining.length){
@@ -3469,7 +3749,7 @@ function updateGhost(e){
  var slot=pickSlot(e);ghostSlot=slot;
  if(!slot){ghost.visible=false;ghostValid=false;return;}
  ghost.visible=true;
- ghost.position.set(slot.x,slot.h,slot.z);ghost.rotation.y=ghostRot;
+ ghost.position.set(slot.x,slotBaseY(slot),slot.z);ghost.rotation.y=ghostRot;
  var occupied=!!slotOccupant(slot.id,movingId);
  var locked=!slotUnlocked(slot);
  var cost=PIECE_TYPES[buildTool]?pieceCost(buildTool,slot):0;
@@ -4151,7 +4431,7 @@ function showPanel(html){var c=$('credits');c.innerHTML=html;c.style.display='bl
 $('creditsBtn').addEventListener('click',function(){
  var c=$('credits');
  if(c.style.display==='block'){c.style.display='none';return;}
- showPanel('<h2>RAINWORKS · BUILD R10</h2>'+
+ showPanel('<h2>RAINWORKS · BUILD R11</h2>'+
  '<p>A calm rainwater factory. Collectors catch the rain, reservoirs store it, the filter raises its grade, '+
  'the bottler seals 20 L barrels and the belt carries them to the dock. Deliver 2,000 L to refill the town reservoir. '+
  'Press Build (or B) to place collectors, storage bins and belt segments on the terrace slots; barrels route through '+
@@ -4252,6 +4532,18 @@ $('creditsBtn').addEventListener('click',function(){
  'and mossy concrete, all soaking and drying with the rain, with a soft contact shadow and moss '+
  'creeping in at every base. Static fittings are merged per material, so the detailed machines cost '+
  'fewer draw calls than the plain ones did. Gameplay, economy, atmosphere and the glass HUD are untouched.</p>'+
+ '<p><b>R11, connections</b>: a deep audit of every junction in the scene, measured in code '+
+ 'against the terrain and the receiving part at every upgrade tier. The filter inlet missed its '+
+ 'manifold by over half a metre and collector outlets missed theirs by a hand-span; the collector '+
+ 'downpipe never quite reached its drum; barrels hovered over the belt and sat between nozzles at '+
+ 'two bottler levels; the belt ends cut through the dock deck and the bottler transfer plate; the '+
+ 'upper stairs floated a metre off the hillside; lamp shades floated around their poles; feed pipes '+
+ 'started at a piece\u2019s centre instead of its outlet stub. All of it is joined now: pipes land on '+
+ 'centreline with tee collars and joint balls at the bends, throats are sealed with collar cones, '+
+ 'roller bridge plates span the last stretch to the dock deck, stairs and ramps are posted to the '+
+ 'ground, feed pipes run on posts from stub to a valved anchor manifold, every foot is levelled to '+
+ 'the terrain under it, and the cabin gutter finally feeds a rain barrel. Gameplay, economy, '+
+ 'atmosphere and the glass HUD are untouched.</p>'+
  '<p>Keys: drag to orbit, scroll to zoom, B build, R rotate piece, Esc cancel, M mute, G dev panel, H hide HUD.</p>'+
  '<button class="tbtn" onclick="document.getElementById(\'credits\').style.display=\'none\'">Close</button>');
 });
