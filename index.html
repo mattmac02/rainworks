@@ -400,7 +400,7 @@ body.building #palette{display:block}
   <button class="tbtn" id="resetBtn">Reset</button>
   <button class="tbtn" id="creditsBtn">Credits</button>
   <button class="tbtn" id="testBtn" title="Trigger test events">Test</button>
-  <span id="build">BUILD R11</span>
+  <span id="build">BUILD R12</span>
  </div>
 </div>
 <div class="hud panel" id="toast"></div>
@@ -463,11 +463,11 @@ var TERRACES=[
   blurb:'Cheap to build on, big bins, belts run straight to the dock.'},
  {id:'upper',name:'Upper Ridge Terrace',short:'upper ridge terrace',cost:260,needL:700,
   x0:-13.5,x1:13.5,z0:-21.2,z1:-14.6,y:2.65,exposure:1.42,costMult:1.15,binL:60,beltBonus:.10,
-  anchor:[0,-9.5],access:[7.5,-14.6],face:'south',
+  anchor:[0,-11.8],access:[7.5,-14.6],face:'south',
   blurb:'High and open: collectors catch 142% up here. Hauling pieces up costs more.'},
  {id:'west',name:'West Works Terrace',short:'west works terrace',cost:520,needL:1300,
   x0:-24.2,x1:-16.2,z0:-8.5,z1:7.5,y:1.75,exposure:1.18,costMult:1,binL:70,beltBonus:.16,
-  anchor:[-11.5,-3.6],access:[-16.2,3],face:'east',
+  anchor:[-12.8,-1.5],access:[-16.2,3],face:'east',
   blurb:'A whole second works along the west slope. Good exposure, roomy bins.'}
 ];
 function terraceById(id){for(var i=0;i<TERRACES.length;i++)if(TERRACES[i].id===id)return TERRACES[i];return null;}
@@ -1110,12 +1110,25 @@ function crossCards(w,h,n){
  out.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
  out.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));out.setIndex(idx);return out;
 }
+// wild scatter stays out of the works: no ferns through funnels, no
+// boulders on the dock, no grass cards slicing plinths
+function keepOut(x,z){
+ var circles=[[-4.5,-9,2.3],[-.9,-9,2.3],[2.7,-9,2.3],[6.3,-9,2.3],
+  [-5,-3.6,2.1],[-1.5,-3.6,2.1],[2,-3.6,2.1],[5.5,-3.6,2.1],
+  [7.6,-3.2,2.1],[5.6,2.2,2.7],[-10,-4.5,4.5],[-5.5,7.5,4.8],
+  [13.2,9.6,3.7],[17.5,13.5,3.5]];
+ for(var i=0;i<circles.length;i++){
+  var c=circles[i];
+  if(Math.hypot(x-c[0],z-c[1])<c[2])return true;}
+ return distToSeg(x,z,6.03,3.74,10.86,7.61)<1.8;
+}
 function scatter(geo,mat,count,place){
  var im=new THREE.InstancedMesh(geo,mat,count);var d=new THREE.Object3D();var placed=0,guard=0;
  while(placed<count&&guard++<count*30){
   var x=(rnd()-.5)*150,z=(rnd()-.5)*130-8;
   var dPlot=Math.sqrt(x*x*.75+z*z);
   if(terraceAt(x,z,1.2))continue;   // keep the R5 decks clear of wild scatter
+  if(keepOut(x,z))continue;
   if(z>12&&x>-15&&x<21)continue;    // keep the default camera corridor open
   if(!place(x,z,dPlot))continue;
   d.position.set(x,groundH(x,z)-.12,z);
@@ -1175,9 +1188,15 @@ var puddleUniforms={uTime:{value:0},uRain:{value:.6},uWet:{value:.85},uSky:{valu
   'col+=vec3(.75,.85,.9)*smoothstep(.9,1.,ring)*.05*uRain;',
   'float alpha=(1.-smoothstep(.78,1.,r))*.92*uWet;',
   'gl_FragColor=vec4(col,alpha);}'].join('\n')});
- var spots=[[-4,4.5,3.4],[3.5,8.5,4.2],[-11,1,2.6],[8,-2,3],[0,13,5],[-6,-8,3.2],[13,11,3.6]];
- spots.forEach(function(s){var m=new THREE.Mesh(new THREE.CircleGeometry(s[2]/2,36),mat);
-  m.rotation.x=-Math.PI/2;m.position.set(s[0],groundH(s[0],s[1])+.06,s[1]);m.renderOrder=2;scene.add(m);});
+ var spots=[[-4,4.5,3.4],[3.5,8.5,4.2],[-11,1,2.6],[8.6,-1.2,2.4],[0,12.4,3.4],[-6.2,-6.8,2.2],[15.5,7.8,3.2]];
+ spots.forEach(function(s){
+  var geo=new THREE.PlaneGeometry(s[2],s[2],18,18);geo.rotateX(-Math.PI/2);
+  var pos=geo.attributes.position;
+  for(var vi=0;vi<pos.count;vi++){
+   pos.setY(vi,groundH(s[0]+pos.getX(vi),s[1]+pos.getZ(vi))+.05);}
+  geo.computeVertexNormals();
+  var m=new THREE.Mesh(geo,mat);
+  m.position.set(s[0],0,s[1]);m.renderOrder=2;scene.add(m);});
 })();
 // ---------- layered volumetric fog (curl-drifted fbm sheets) ----------
 var fogUniforms={uTime:{value:0},uDensity:{value:.5},uCol:{value:new THREE.Color(0xb0b8ae)}};var fogMeshes=[];
@@ -1201,7 +1220,7 @@ var fogUniforms={uTime:{value:0},uDensity:{value:.5},uCol:{value:new THREE.Color
   ' float a=smoothstep(.42,.86,n)*edge*uDensity;',
   ' vec3 col=uCol;',
   ' gl_FragColor=vec4(col,a*.5);}'].join('\n')});
- var layers=[[0,2.2,26,150,46],[0,4.2,-16,160,52],[-24,3.2,6,110,40],[26,5.4,-30,150,50],[0,7,-52,190,60],[0,1.1,44,170,42],[-14,1.6,14,90,34],[16,2.6,-6,90,36]];
+ var layers=[[0,2.2,26,150,46],[0,4.2,-16,160,52],[-24,3.2,6,110,40],[26,5.4,-30,150,50],[0,7,-52,190,60],[0,1.1,44,170,42],[-27,1.6,18,90,34],[30,2.6,-6,90,36]];
  layers.forEach(function(L,i){var m=new THREE.Mesh(new THREE.PlaneGeometry(L[3],L[4]),mat);
   m.rotation.x=-Math.PI/2;m.rotation.z=i*.7;m.position.set(L[0],L[1],L[2]);m.renderOrder=8+i;scene.add(m);fogMeshes.push(m);});
  if(LOWPOWER)fogMeshes.forEach(function(m,i){m.visible=i<2;});
@@ -1376,27 +1395,27 @@ function waterDisc(rx,rz,deep,shallow){
  var door=rbox(.95,1.95,.1,M.woodDark,.04);door.position.set(0,1.48,2.02);g.add(door);
  var knob=cyl(.045,.045,.09,M.brass,10);knob.rotation.x=Math.PI/2;knob.position.set(.32,1.48,2.12);g.add(knob);
  var porch=rbox(3.4,.16,1.5,M.woodDark,.04);porch.position.set(0,.55,2.7);g.add(porch);
- [-1.55,1.55].forEach(function(x){var post=cyl(.07,.09,2.5,M.woodDark,10);post.position.set(x,1.75,3.35);g.add(post);});
- var porchRoof=rbox(3.7,.1,1.8,M.iron,.04);porchRoof.position.set(0,3.08,2.75);porchRoof.rotation.x=.22;g.add(porchRoof);
- var lantern=cyl(.11,.14,.3,M.lamp,8);lantern.position.set(1.55,2.55,3.35);g.add(lantern);
- var lanternCap=cyl(.03,.17,.14,M.steelDark,8);lanternCap.position.set(1.55,2.76,3.35);g.add(lanternCap);
+ [-1.55,1.55].forEach(function(x){var post=cyl(.07,.09,2.2,M.woodDark,10);post.position.set(x,1.6,3.35);g.add(post);});
+ var porchRoof=rbox(3.7,.1,1.8,M.iron,.04);porchRoof.position.set(0,2.82,2.75);porchRoof.rotation.x=.22;g.add(porchRoof);
+ var lantern=cyl(.11,.14,.3,M.lamp,8);lantern.position.set(1.55,2.32,3.35);g.add(lantern);
+ var lanternCap=cyl(.03,.17,.14,M.steelDark,8);lanternCap.position.set(1.55,2.53,3.35);g.add(lanternCap);
  // gutter seated on the roof edge, bracketed to the wall, downspout
  // feeding a rain barrel standing on its own pad
  var gutter=cyl(.07,.07,5.9,M.copper,10);gutter.rotation.z=Math.PI/2;gutter.position.set(0,3.1,2.44);g.add(gutter);
  [-2.4,0,2.4].forEach(function(bx){
-  strut(g,bx,2.92,2.0,bx,3.08,2.42,.025,M.steelDark);});
- g.add(pipe([[2.85,3.1,2.44],[2.98,2.1,2.52],[2.98,1.3,2.52]],.05,M.copper,true));
- var spoutTip=cyl(.035,.065,.14,M.brass,10);spoutTip.position.set(2.98,1.24,2.52);g.add(spoutTip);
- var barrelPad=cyl(.52,.58,.5,M.concrete,16);barrelPad.position.set(2.98,-.12,2.52);g.add(barrelPad);
+  strut(g,bx,3.24,2.18,bx,3.1,2.42,.025,M.steelDark);});
+ g.add(pipe([[2.85,3.1,2.44],[3.16,2.1,2.52],[3.16,1.3,2.52]],.05,M.copper,true));
+ var spoutTip=cyl(.035,.065,.14,M.brass,10);spoutTip.position.set(3.16,1.24,2.52);g.add(spoutTip);
+ var barrelPad=cyl(.52,.58,.5,M.concrete,16);barrelPad.position.set(3.16,-.12,2.52);g.add(barrelPad);
  var rainBarrel=lathe([[0,0],[.36,0],[.43,.16],[.45,.55],[.43,.92],[.38,1.02],[.34,1.02],[.36,.9]],
   M.woodStave,22);
- rainBarrel.position.set(2.98,.1,2.52);g.add(rainBarrel);
+ rainBarrel.position.set(3.16,.1,2.52);g.add(rainBarrel);
  [.32,.78].forEach(function(hy){
   var hoop=torus(.452,.028,M.steelDark);hoop.rotation.x=Math.PI/2;
-  hoop.position.set(2.98,hy,2.52);g.add(hoop);});
+  hoop.position.set(3.16,hy,2.52);g.add(hoop);});
  var barrelWater=new THREE.Mesh(new THREE.CircleGeometry(.35,22),
   std({color:0x2c5a66,roughness:.15,metalness:.1,envMapIntensity:1.1}));
- barrelWater.rotation.x=-Math.PI/2;barrelWater.position.set(2.98,1.04,2.52);g.add(barrelWater);
+ barrelWater.rotation.x=-Math.PI/2;barrelWater.position.set(3.16,1.04,2.52);g.add(barrelWater);
  mergeStatic(g);
  scene.add(g);
 })();
@@ -1614,7 +1633,10 @@ var drainageUniforms={uTime:{value:0},uRain:{value:.6}};
    for(var rp=0;rp<=3;rp++){
     var roff=.35+rp*1.05,ry=-rp*((t.y+.1)/3)+.95;
     railPts.push([ax+out[0]*roff+sideX,ry,az+out[1]*roff+sideZ]);
-    if(rp<3)stairPosts.push([ax+out[0]*roff+sideX,ry-.48,az+out[1]*roff+sideZ,.1,1.0,.1]);
+    if(rp<3){
+     var treadY=-.16-Math.max(0,(roff-.36)/.44)*((t.y+.1)/8)+.04;
+     stairPosts.push([ax+out[0]*roff+sideX,(ry+treadY)/2,
+      az+out[1]*roff+sideZ,.1,ry-treadY+.14,.1]);}
    }
    open.add(pipe(railPts,.04,M.copper));
   });
@@ -1622,7 +1644,7 @@ var drainageUniforms={uTime:{value:0},uRain:{value:.6}};
   // lamps at corners + access, one material per terrace so they light on unlock
   var lampMat=new THREE.MeshStandardMaterial({color:0xffe0ae,emissive:0xffb45e,
    emissiveIntensity:.08,roughness:.4});
-  var lampSpots=[[-w/2+.85,-d/2+.85],[w/2-.85,-d/2+.85],[-w/2+.85,d/2-.85],[w/2-.85,d/2-.85],
+  var lampSpots=[[-w/2+.62,-d/2+.62],[w/2-.62,-d/2+.62],[-w/2+.62,d/2-.62],[w/2-.62,d/2-.62],
    [ax+(t.face==='east'?-.7:1.5),az+(t.face==='east'?1.5:-out[1]*.7)]];
   var glowPos=new Float32Array(lampSpots.length*3);
   var lampPosts=[],lampGlobes=[],lampCaps=[];
@@ -1644,21 +1666,21 @@ var drainageUniforms={uTime:{value:0},uRain:{value:.6}};
   var manPts=[],manLen=(t.face==='east'?d:w)-2;
   for(var mi=0;mi<=4;mi++){
    var ms=-manLen/2+mi*manLen/4;
-   if(t.face==='east')manPts.push([-w/2+.62,.42,ms]);
-   else manPts.push([ms,.42,t.face==='south'?-d/2+.62:d/2-.62]);
+   if(t.face==='east')manPts.push([-w/2+.62,.34,ms]);
+   else manPts.push([ms,.34,t.face==='south'?-d/2+.52:d/2-.52]);
   }
   open.add(pipe(manPts,.075,M.copper));
   var manPosts=[];
-  manPts.forEach(function(mp){manPosts.push([mp[0],.24,mp[2],.1,.42,.1]);});
+  manPts.forEach(function(mp){manPosts.push([mp[0],.18,mp[2],.1,.36,.1]);});
   [manPts[0],manPts[manPts.length-1]].forEach(function(mp){
-   open.add(pipe([[mp[0],.42,mp[2]],[mp[0],.14,mp[2]]],.075,M.copper));
+   open.add(pipe([[mp[0],.34,mp[2]],[mp[0],.12,mp[2]]],.075,M.copper));
    var footF=cyl(.14,.16,.07,M.brass,12);footF.position.set(mp[0],.12,mp[2]);open.add(footF);});
   open.add(instancedBoxes(manPosts,M.steelDark,false));
   var valves=[],valvePosts=[];
   for(var vi=1;vi<4;vi++){
    var vp=manPts[vi];
-   valves.push([vp[0],vp[1]+.26,vp[2],.26,.26,.26]);
-   valvePosts.push([vp[0],.24,vp[2],.09,.72,.09]);
+   valves.push([vp[0],vp[1]+.26,vp[2],.26,.26,.26,0,t.face==='east'?Math.PI/2:0,0]);
+   valvePosts.push([vp[0],.3,vp[2],.09,.6,.09]);
   }
   open.add(instancedGeo(unitTorus,valves,M.brass,false));
   open.add(instancedBoxes(valvePosts,M.steelDark,false));
@@ -1690,21 +1712,29 @@ var drainageUniforms={uTime:{value:0},uRain:{value:.6}};
    });
   });
   open.add(instancedBoxes(posts,M.woodDark,false));
-  // spare crates + drums waiting in a corner
-  var cornerX=w/2-1.5,cornerZ=t.face==='south'?-d/2+1.4:d/2-1.4;
-  if(t.face==='east'){cornerX=-w/2+1.4;cornerZ=d/2-1.5;}
-  open.add(instancedBoxes([[0,0,.2],[.85,.15,.55],[.4,-.8,.35]].map(function(cp,ci){
-   return[cornerX+cp[0],.46,cornerZ+cp[1],.74,.74,.74,0,cp[2],0,
+  // spare crates + a drum at the empty end of the deck, between slot
+  // rows (the old corner cluster sat right on top of build slots)
+  var cratePts,drumPts;
+  if(t.face==='east'){
+   var endZ=d/2-.6;
+   cratePts=[[-.8,endZ,.46,.2],[.8,endZ,.46,.55],[0,endZ,1.2,.35]];
+   drumPts=[[0,endZ-.95]];
+  }else{
+   var endX=w/2-(t.face==='south'?.5:.85);
+   cratePts=[[endX,-.8,.46,.2],[endX,.8,.46,.55],[endX,0,1.2,.35]];
+   drumPts=[[endX-.95,0]];
+  }
+  open.add(instancedBoxes(cratePts.map(function(cp,ci){
+   return[cp[0],cp[2],cp[1],.74,.74,.74,0,cp[3],0,
     ci?0xb99f83:0x7d6650];}),M.wood,false));
-  var drums=[[-.95,.5],[-1.55,-.25]];
-  open.add(instancedGeo(unitCyl,drums.map(function(dp){
-   return[cornerX+dp[0],.53,cornerZ+dp[1],.72,.88,.72];}),M.tankPaint,false));
-  drums.forEach(function(dp){
+  open.add(instancedGeo(unitCyl,drumPts.map(function(dp){
+   return[dp[0],.53,dp[1],.72,.88,.72];}),M.tankPaint,false));
+  drumPts.forEach(function(dp){
    var dhoop=torus(.365,.028,M.brass);dhoop.rotation.x=Math.PI/2;
-   dhoop.position.set(cornerX+dp[0],.78,cornerZ+dp[1]);open.add(dhoop);});
+   dhoop.position.set(dp[0],.78,dp[1]);open.add(dhoop);});
   // signpost at the foot of the access, readable from both sides
-  var signX=t.access[0]+out[0]*4.4+(t.face==='east'?0:1.9);
-  var signZ=t.access[1]+out[1]*4.4+(t.face==='east'?1.9:0);
+  var signX=t.access[0]+out[0]*1.2+(t.face==='east'?0:3.1);
+  var signZ=t.access[1]+out[1]*1.2+(t.face==='east'?-3.1:0);
   var sign=new THREE.Group();
   sign.position.set(signX,groundH(signX,signZ),signZ);
   var signPost=cyl(.06,.08,2.2,M.woodDark,10);signPost.position.y=.82;sign.add(signPost);
@@ -1740,7 +1770,7 @@ function applyTerraceVisuals(){
   var unlocked=terraceUnlocked(t.id);
   var animating=terraceAnims.some(function(a){return a.id===t.id;});
   if(!animating){
-   v.locked.visible=!unlocked;v.locked.position.y=0;v.locked.scale.y=1;
+   v.locked.visible=!unlocked;v.locked.position.y=0;v.locked.scale.set(1,1,1);
    v.open.visible=unlocked;v.open.position.y=0;
   }
   v.drawSign(unlocked);
@@ -1762,8 +1792,9 @@ function updateTerraceAnims(dt){
   a.t+=dt;var k=Math.min(1,a.t/1.6),e=1-Math.pow(1-k,3);
   if(v){
    v.locked.visible=k<1;
-   v.locked.position.y=-.85*e;v.locked.scale.y=1-.8*e;
-   v.open.visible=true;v.open.position.y=-.3*(1-e);
+   v.locked.position.y=0;
+   v.locked.scale.set(1-.25*e,1-.92*e,1-.25*e);
+   v.open.visible=true;v.open.position.y=0;
   }
   if(k>=1){terraceAnims.splice(i,1);applyTerraceVisuals();}
  }
@@ -1795,7 +1826,7 @@ function machineAnchor(id){
 function pulseAt(x,y,z,r){
  var ring=new THREE.Mesh(new THREE.RingGeometry(.92,1,48),
   new THREE.MeshBasicMaterial({color:0xffd9a0,transparent:true,opacity:.9,depthWrite:false,side:THREE.DoubleSide}));
- ring.rotation.x=-Math.PI/2;ring.position.set(x,y+.14,z);ring.renderOrder=12;scene.add(ring);
+ ring.rotation.x=-Math.PI/2;ring.position.set(x,y+.32,z);ring.renderOrder=12;scene.add(ring);
  if(!glowTexCache)glowTexCache=glowSprite();
  var spr=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexCache,color:0xffc98a,
   transparent:true,opacity:.55,depthWrite:false,blending:THREE.AdditiveBlending}));
@@ -1813,7 +1844,7 @@ function updatePulses(dt){
   var ss=3+e*3.2;p.spr.scale.set(ss,ss,1);p.spr.material.opacity=.55*(1-k);}
  for(var j=settleAnims.length-1;j>=0;j--){var a=settleAnims[j];a.t+=dt;var kk=Math.min(1,a.t/.7);
   var ee=1-Math.pow(1-kk,3);
-  a.g.scale.setScalar(.88+.12*ee);a.g.position.y=a.baseY-.22*(1-ee);
+  a.g.scale.setScalar(.94+.06*ee);a.g.position.y=a.baseY+.14*(1-ee);
   if(kk>=1){a.g.scale.setScalar(1);a.g.position.y=a.baseY;settleAnims.splice(j,1);}}
 }
 function tierOf(count,i){return 1+(count>4&&i<count-4?1:0)+(count>8&&i<count-8?1:0);}
@@ -1929,14 +1960,17 @@ function buildCollectors(){
   g.position.set(cp.x,cp.y,cp.z);
   // outlet pipe from the drum to the manifold centreline, computed from
   // the terrain at the tee so the flange lands on the manifold pipe
-  var endY=groundH(cp.x+.16,-4.4)+.38-cp.y;
-  pipeF(g,[[0,.62,.42],[.28,.46,1.9],[.2,(.56+endY)/2,3.4],[.16,endY,4.6]],
+  // jog to the gap between build slots on the z=-6 row, then run south:
+  // a straight outlet used to slice through any piece placed there
+  var gapX=[-3,0,3,6][i],gx=gapX-cp.x;
+  var endY=groundH(gapX,-4.4)+.38-cp.y;
+  pipeF(g,[[0,.62,.42],[gx,.46,1.9],[gx,(.56+endY)/2,3.4],[gx,endY,4.6]],
    .05+tier*.018,M.copper);
   var supY=.46+((.56+endY)/2-.46)*.47;
-  var supBot=groundH(cp.x+.24,-6.4)-cp.y-.18;
-  strut(g,.24,supBot,2.6,.23,supY,2.6,.04,M.woodDark);
+  var supBot=groundH(gapX,-6.4)-cp.y-.18;
+  strut(g,gx,supBot,2.6,gx,supY,2.6,.04,M.woodDark);
   var supPad=cyl(.14,.17,.14,M.concrete,10);
-  supPad.position.set(.24,supBot+.1,2.6);g.add(supPad);
+  supPad.position.set(gx,supBot+.1,2.6);g.add(supPad);
   mergeStatic(g);
   dyn.collectors.add(g);
  }
@@ -1950,12 +1984,12 @@ function buildCollectors(){
   post.position.set(p[0],p[1]-.2,p[2]);man.add(post);
   var collar=cyl(.1,.1,.12,M.brass,12);collar.rotation.z=Math.PI/2;
   collar.position.set(p[0],p[1],p[2]);man.add(collar);});
- for(var vi=0;vi<n;vi++){var vp=collectorPos(vi);
-  var vy=groundH(vp.x+.16,-4.4)+.38;
+ for(var vi=0;vi<n;vi++){var teeX=[-3,0,3,6][vi];
+  var vy=groundH(teeX,-4.4)+.38;
   var tee=cyl(.105,.105,.16,M.brass,12);tee.rotation.z=Math.PI/2;
-  tee.position.set(vp.x+.16,vy,-4.4);man.add(tee);
-  strut(man,vp.x+.16,vy,-4.4,vp.x+.16,vy+.34,-4.22,.032,M.copper);
-  valveWheel(man,vp.x+.16,vy+.42,-4.16,.15,M.brass,.5,0);}
+  tee.position.set(teeX,vy,-4.4);man.add(tee);
+  strut(man,teeX,vy,-4.4,teeX,vy+.34,-4.22,.032,M.copper);
+  valveWheel(man,teeX,vy+.42,-4.16,.15,M.brass,.5,0);}
  var manY0=manPts[0][1],manBot=groundH(-5.4,-4.4);
  pipeF(man,[[-5,manY0,-4.4],[-5.4,manY0-.16,-4.4],[-5.4,manBot-.12,-4.4]],.075,M.copper);
  var manBox=rbox(.4,.3,.4,M.plate,.04);manBox.position.set(-5.4,manBot+.08,-4.4);man.add(manBox);
@@ -2028,11 +2062,13 @@ function tankUnit(tier,R,H,seed,opts){
   for(var gb=0;gb<4;gb++)grateBars.push([R*1.16-.12+gb*.08,.13,-R*.74,.035,.03,.3]);
   instanced(g,unitBoxGeo(),M.steelDark,grateBars);}
  // sight glass with live level, brass fittings and guard rods
- var glassR=.075+tier*.018,sx=R*.52,sz=R*.85;
+ var glassR=.075+tier*.018;
+ // stand the glass clear of the shell (it used to sit half-sunk in the wall)
+ var sx=.52*(R+glassR*.5),sz=.85*(R+glassR*.5);
  var sy0=.48,sy1=bodyY+H*.8;
  sightGlass(g,sx,sz,sy0,sy1,glassR);
- strut(g,sx*.86,sy0,sz*.86,sx,sy0,sz,.04,M.copper);
- strut(g,sx*.86,sy1,sz*.86,sx,sy1,sz,.04,M.copper);
+ strut(g,.52*(R-.18),sy0,.85*(R-.18),sx,sy0,sz,.04,M.copper);
+ strut(g,.52*(R-.18),sy1,.85*(R-.18),sx,sy1,sz,.04,M.copper);
  var wm=waterMaterial(GRADE_WATER[0].deep,GRADE_WATER[0].shallow);
  wm.userData={tank:true,owned:true};
  var water=new THREE.Mesh(
@@ -2044,8 +2080,8 @@ function tankUnit(tier,R,H,seed,opts){
  strut(g,0,.58,R*1.14,0,.92,R*1.2,.034,M.copper);
  valveWheel(g,0,1.0,R*1.22,.16,M.brass,.45,0);
  if(tier>1||opts.gauge){
-  gaugeUnit(g,-R*.44,bodyY+H-.42,R*.86,.17,Math.atan2(-.44,.86),-.9+tier*.4);
-  strut(g,-R*.44,bodyY+H-.68,R*.86,-R*.4,bodyY+H-.68,R*.78,.03,M.copper);}
+  gaugeUnit(g,-.44*(R+.06),bodyY+H-.42,.86*(R+.06),.17,Math.atan2(-.44,.86),-.9+tier*.4);
+  strut(g,-.44*(R+.06),bodyY+H-.68,.86*(R+.06),-.4*R,bodyY+H-.68,.78*R,.03,M.copper);}
  if(tier>1){
   // ladder with standoffs and instanced rungs, up the left side
   var lx=-R-.17,lz=R*.3,topY=bodyY+H-.1;
@@ -2074,8 +2110,38 @@ function buildTanks(){
   t.g.position.set(tp.x,tp.y,tp.z);
   dynWaterMats.push(t.waterMat);
   tankWaters.push({mesh:t.water,H:H});
+  // the collector manifold runs behind the tank row and passes through
+  // each shell: fit a flanged collar where it enters and leaves, so the
+  // penetration reads as a bolted connection, not a slice
+  var manDx=Math.sqrt(Math.max(.12,R*R-.64));
+  [-1,1].forEach(function(sd){
+   flange(t.g,sd*manDx,groundH(tp.x+sd*manDx,-4.4)+.38-tp.y,-.8,sd,0,0,.13,M.brass);});
+  if(i===3){
+   // same for the filter inlet, which crosses this shell on its way west
+   var fgy=groundH(7.6,-3.2);
+   var fpts=[[6.78,fgy+.78,-3.2],[5.7,fgy+.5,-3.8],
+    [4.5,groundH(4.5,-4.4)+.38,-4.4]];
+   for(var fs=0;fs<2;fs++){
+    var A=fpts[fs],B=fpts[fs+1];
+    var ex=B[0]-A[0],ez=B[2]-A[2];
+    var fx=A[0]-tp.x,fz=A[2]-tp.z;
+    var qa=ex*ex+ez*ez,qb=2*(fx*ex+fz*ez),qc=fx*fx+fz*fz-R*R;
+    var disc=qb*qb-4*qa*qc;
+    if(disc<0)continue;
+    var sq=Math.sqrt(disc);
+    [-1,1].forEach(function(sgn){
+     var tt=(-qb+sgn*sq)/(2*qa);
+     if(tt<0||tt>1)return;
+     flange(t.g,A[0]+ex*tt-tp.x,A[1]+(B[1]-A[1])*tt-tp.y,A[2]+ez*tt-tp.z,
+      ex,0,ez,.12,M.brass);});}
+  }
   if(i<n-1){
-   pipeF(t.g,[[R*.85,.72,-.3],[1.75,.6,-.3],[2.72,.72,-.3]],.07,M.copper);
+   var Rnext=1.02+tierOf(S.reservoirs,i+1)*.15;
+   var wallOut=Math.sqrt(Math.max(.1,R*R-.09));
+   var wallIn=3.5-Math.sqrt(Math.max(.1,Rnext*Rnext-.09));
+   pipeF(t.g,[[R*.85,.72,-.3],[1.75,.6,-.3],[wallIn+.22,.72,-.3]],.07,M.copper);
+   flange(t.g,wallOut,.69,-.3,1,0,0,.12,M.brass);
+   flange(t.g,wallIn,.69,-.3,-1,0,0,.12,M.brass);
    var icBot=groundH(tp.x+1.75,-3.9)-tp.y-.18;
    strut(t.g,1.75,icBot,-.3,1.75,.56,-.3,.04,M.woodDark);
    var icPad=cyl(.14,.17,.14,M.concrete,10);
@@ -2268,14 +2334,24 @@ function buildBottlerBelt(){
  groundDress(g,1.75,0,31);
  plinthBox(g,2.5,2.0,.26);
  // frame posts with foot plates, bolts and cross-bracing
- [-.85,.85].forEach(function(px){[-.6,.6].forEach(function(pz){
-  var post=rbox(.16,2.5,.16,M.plate,.03);post.position.set(px,1.5,pz);g.add(post);
-  var foot=rbox(.3,.07,.3,M.steelDark,.02);foot.position.set(px,.3,pz);g.add(foot);
-  boltRing(g,px,.36,pz,.1,4,.032,M.brass);});});
+ // three corner posts under the head; the exit corner post stands clear
+ // of the barrel path (it used to sit dead centre in it) on its own pad,
+ // bracketed back to the head corner above barrel height
+ [[-.85,-.6],[.85,-.6],[-.85,.6]].forEach(function(pp){
+  var post=rbox(.16,2.5,.16,M.plate,.03);post.position.set(pp[0],1.5,pp[1]);g.add(post);
+  var foot=rbox(.3,.07,.3,M.steelDark,.02);foot.position.set(pp[0],.3,pp[1]);g.add(foot);
+  boltRing(g,pp[0],.36,pp[1],.1,4,.032,M.brass);});
+ var exitPost=rbox(.16,2.5,.16,M.plate,.03);
+ exitPost.position.set(.6,1.5,1.25);g.add(exitPost);
+ var exitPad=cyl(.24,.3,.62,M.concrete,12);
+ exitPad.position.set(.6,-.04,1.25);g.add(exitPad);
+ boltRing(g,.6,.3,1.25,.11,4,.032,M.brass);
+ strut(g,.6,2.42,1.25,.85,2.62,.62,.045,M.steelDark);
  strut(g,-.85,.5,-.6,-.85,2.3,.6,.035,M.steelDark);
  strut(g,-.85,.5,.6,-.85,2.3,-.6,.035,M.steelDark);
- strut(g,.85,.5,-.6,.85,2.3,.6,.035,M.steelDark);
- strut(g,.85,.5,.6,.85,2.3,-.6,.035,M.steelDark);
+ strut(g,-.85,.5,-.6,.85,2.3,-.6,.035,M.steelDark);
+ strut(g,.85,.5,-.6,-.85,2.3,-.6,.035,M.steelDark);
+ strut(g,-.85,2.3,.6,.6,2.42,1.25,.035,M.steelDark);
  var headW=1.85+lvl*.07;
  var head=rbox(headW,.66,1.55,lvl>=4?M.copperSheet:M.greenBox,.07);
  head.position.y=2.88;g.add(head);
@@ -2320,10 +2396,20 @@ function buildBottlerBelt(){
   nozzle.position.set(nx,1.98,.25);g.add(nozzle);
   var collar=torus(.085,.028,M.copper);collar.rotation.x=Math.PI/2;
   collar.position.set(nx,2.36,.25);g.add(collar);});
- if(lvl>=5){[-.95,.95].forEach(function(px){ // guide arms steadying barrels
-   strut(g,px,1.72,-.1,px,1.42,1.0,.04,M.brass);
-   strut(g,px,.3,.92,px,1.46,.92,.04,M.steelDark);
-   var pad2=rbox(.07,.3,.5,M.plate,.02);pad2.position.set(px,1.5,.55);g.add(pad2);});}
+ if(lvl>=5){ // guide rails flanking the barrel's exit run, clear of it
+  // exit direction (nozzle -> belt tail) is (.91,.42) in plan; rails sit
+  // .62 to either side of that line so the barrel never touches them
+  [[.41,1.12],[.93,-.01]].forEach(function(rc,ri){
+   var rail=rbox(1.5,.26,.055,M.plate,.02);
+   rail.position.set(rc[0],1.52,rc[1]);rail.rotation.y=-.43;g.add(rail);
+   var railTop=rbox(1.5,.05,.09,M.brass,.015);
+   railTop.position.set(rc[0],1.68,rc[1]);railTop.rotation.y=-.43;g.add(railTop);
+   var postPts=ri===0?[[-.27,1.43],[1.09,.81]]:[[.25,-.32],[1.34,.18]];
+   postPts.forEach(function(pp){
+    var onPlinth=Math.abs(pp[0])<1.2&&Math.abs(pp[1])<.95;
+    strut(g,pp[0],onPlinth?.26:-.18,pp[1],pp[0],1.44,pp[1],.04,M.steelDark);
+    if(!onPlinth){var gpad=cyl(.15,.19,.5,M.concrete,10);
+     gpad.position.set(pp[0],-.12,pp[1]);g.add(gpad);}});});}
  strut(g,.92,3.2,.6,.92,3.42,.6,.03,M.steelDark);
  lampHead(g,.92,3.48,.6,.8);
  gaugeUnit(g,-.58,2.92,.84,.16,0,-.5-lvl*.12);
@@ -2341,13 +2427,13 @@ function buildBottlerBelt(){
  pipeF(g,[[-.02,1.12,-.76],[-.02,2.0,-.72],[-.02,2.64,-.6]],.04,M.steelDark);
  pipeF(g,[[-.62,1.28,-.5],[-.8,2.0,-.55],[-.8,2.62,-.4]],.035,M.steelDark);
  if(lvl>=3){
-  var side=tankUnit(1,.4,1.35,37,{simple:true});side.g.position.set(1.5,0,0);
+  var side=tankUnit(1,.4,1.35,37,{simple:true});side.g.position.set(1.8,0,0);
   side.waterMat.userData={owned:true};g.add(side.g);
-  pipeF(g,[[1.5,1.78,0],[1.05,1.62,0],[1.05,2.62,0],[.75,2.62,0]],.05,M.copper);}
+  pipeF(g,[[1.8,1.78,0],[1.05,1.62,0],[1.05,2.62,0],[.75,2.62,0]],.05,M.copper);}
  if(lvl>=6){
-  var aux=tankUnit(2,.33,1.1,41,{simple:true});aux.g.position.set(-1.45,0,-.1);
+  var aux=tankUnit(2,.33,1.1,41,{simple:true});aux.g.position.set(-1.74,0,-.1);
   aux.waterMat.userData={owned:true};g.add(aux.g);
-  pipeF(g,[[-1.45,1.54,-.1],[-1.05,1.42,-.1],[-1.05,2.62,-.1],[-.75,2.62,-.1]],.045,M.copper);
+  pipeF(g,[[-1.74,1.54,-.1],[-1.05,1.42,-.1],[-1.05,2.62,-.1],[-.75,2.62,-.1]],.045,M.copper);
   gaugeUnit(g,.58,2.92,.84,.14,0,.3+lvl*.08);
   strut(g,.58,2.71,.84,.58,2.71,.74,.028,M.copper);}
  if(lvl>=7){[-1.12,1.12].forEach(function(px){
@@ -2371,7 +2457,7 @@ function buildBottlerBelt(){
    pipeF(g,[[px,3.2,-.68],[px,4.22,-.68]],.1,M.copper);
    var stackCap=cyl(.16,.11,.14,M.brass,14);stackCap.position.set(px,4.32,-.68);g.add(stackCap);
    strut(g,px>0?.58:-.58,4.68,0,px,4.3,-.68,.032,M.brass);});
-  strut(g,0,4.68,.58,0,4.3,1.02,.032,M.brass);
+  strut(g,0,4.68,-.58,0,4.78,-.72,.032,M.brass);
   strut(g,0,4.86,-.72,0,5.12,-.72,.035,M.steelDark);
   lampHead(g,0,5.18,-.72,.9);}
  // transfer plate the barrel stands on, centred between the fill nozzle
@@ -2488,8 +2574,8 @@ function buildBottlerBelt(){
  if(blvl>=10){
   strut(bg,railX+.32,yB-.1,len/2+.12,railX+.32,yB+.72,len/2+.12,.04,M.steelDark);
   strut(bg,railX,yB+.02,len/2,railX+.32,yB-.06,len/2+.12,.035,M.steelDark);
-  var beaconPlate=rbox(.5,.06,.3,M.plate,.02);
-  beaconPlate.position.set(railX+.16,yB-.12,len/2+.1);bg.add(beaconPlate);
+  var beaconPlate=rbox(.42,.06,.3,M.plate,.02);
+  beaconPlate.position.set(railX+.3,yB-.12,len/2+.1);bg.add(beaconPlate);
   lampHead(bg,railX+.32,yB+.78,len/2+.12,.95);}
  var legPairs=4+Math.floor(blvl/3),legTops=[];
  for(var j=0;j<legPairs;j++){var t=legPairs===1?.5:j/(legPairs-1);
@@ -2570,12 +2656,12 @@ var dockCrateMeshes=[];
   var rope=torus(.135,.035,M.rusticWood);rope.rotation.x=Math.PI/2;
   rope.position.set(px,1.28,1.62);g.add(rope);});
  // crates (Kenney boxes swap in when loaded) + waiting barrels
- [[-1.9,-.9],[-1.15,-1],[-1.55,-.15]].forEach(function(p,i){
+ [[-2.1,-1.15,1.265],[-1.28,-1.22,1.265],[-1.7,-1.18,1.985]].forEach(function(p,i){
   var crate=rbox(.72,.72,.72,i?M.wood:M.woodDark,.04);
-  crate.position.set(p[0],1.265,p[1]);crate.rotation.y=i*.3;g.add(crate);
+  crate.position.set(p[0],p[2],p[1]);crate.rotation.y=i*.3;g.add(crate);
   crate.userData.keep=true;dockCrateMeshes.push(crate);});
  var b1=barrelMesh(1);b1.position.set(2.1,.905,-1.1);g.add(b1);
- var b2=barrelMesh(0);b2.position.set(1.35,.905,-1.25);g.add(b2);
+ var b2=barrelMesh(0);b2.position.set(1.26,.905,-1.28);g.add(b2);
  var b3=barrelMesh(2);b3.position.set(1.78,.905,-.32);g.add(b3);
  // coiled hose and a hand cart by the lamp
  [.3,.24,.18].forEach(function(r,i){
@@ -2653,8 +2739,10 @@ var dockCrateMeshes=[];
    lugs.push([p[0]+(p[0]>0?.2:-.2),wy+Math.cos(la)*.13,p[1]+Math.sin(la)*.13,
     .05,.05,.05,0,0,Math.PI/2]);}
   instanced(t,boltGeo,M.steelDark,lugs);
-  var arch=torus(.62,.07,M.greenBox);arch.rotation.y=Math.PI/2;
-  arch.position.set(p[0]*1.02,.58,p[1]);t.add(arch);});
+  var arch=shadowed(new THREE.Mesh(
+   new THREE.TorusGeometry(.62,.07,6,20,Math.PI),M.greenBox));
+  arch.rotation.y=Math.PI/2;
+  arch.position.set(p[0]*1.02,wy,p[1]);t.add(arch);});
  t.add(pipe([[.8,.62,2.2],[.92,.5,.6],[.92,.46,-2.42]],.055,M.steelDark,true));
  var exhaustTip=cyl(.045,.07,.16,M.steel,10);exhaustTip.rotation.x=Math.PI/2;
  exhaustTip.position.set(.92,.46,-2.48);t.add(exhaustTip);
@@ -3053,7 +3141,7 @@ function updateDeer(dt){
  deer.u+=dt/deer.dur;
  if(deer.u>=1){deer.active=false;deer.group.visible=false;deer.fawn.visible=false;return;}
  var z=-23.5;
- [[deer.group,0,1.42,5.0],[deer.fawn,3.1,.86,6.4]].forEach(function(cfg){
+ [[deer.group,0,1.09,5.0],[deer.fawn,3.1,.65,6.4]].forEach(function(cfg){
   var x=lerp(-37,37,deer.u)*deer.dir-cfg[1]*deer.dir;
   var bob=Math.abs(Math.sin(elapsed*cfg[3]))*.055;
   cfg[0].position.set(x,groundH(x,z)+cfg[2]+bob,z);
@@ -3097,7 +3185,7 @@ function updateFrogs(dt){
  frogAmt=lerp(frogAmt,want,dt*.5);
  frogRings.forEach(function(r){
   var t=(elapsed*.32+r.ph)%1;
-  var s=.35+t*2.1;r.mesh.scale.set(s,1,s);
+  var s=.35+t*1.35;r.mesh.scale.set(s,1,s);
   r.mesh.material.opacity=(1-t)*.34*frogAmt;
  });
  if(frogAmt>.45&&S.started){
@@ -3184,7 +3272,7 @@ function scatterTransforms(count,minD,maxD,sMin,sMax,yOff){
  while(out.length<count&&guard++<count*40){
   var a=rnd()*Math.PI*2,r=minD+rnd()*(maxD-minD);
   var x=Math.cos(a)*r*1.15,z=Math.sin(a)*r-4;
-  if(z>32||terraceAt(x,z,1.4)||(z>11&&x>-16&&x<22))continue;
+  if(z>32||terraceAt(x,z,1.4)||(z>11&&x>-16&&x<22)||keepOut(x,z))continue;
   var dPlot=Math.sqrt(x*x*.75+z*z);if(dPlot<minD*.72)continue;
   out.push([x,groundH(x,z)+(yOff||-.08),z,rnd()*Math.PI*2,sMin+rnd()*(sMax-sMin),.88+rnd()*.3]);
  }
@@ -3212,13 +3300,13 @@ function scatterTransforms(count,minD,maxD,sMin,sMax,yOff){
    scatterTransforms(LOWPOWER?10:26,14,42,.42,.78,-.14));
  }).catch(function(e){console.warn('quat bush',e);});
  load('quat-log.json').then(function(data){
-  var spots=[[-6.8,1.8,.7],[-13.6,-1.2,2.2],[9.8,-7.6,1.1],[-2.5,12.6,2.8],[14.8,3.4,.3]];
+  var spots=[[-6.8,1.8,.7],[-14.8,-1.5,2.2],[9.8,-7.6,1.1],[-3.0,10.7,2.8],[14.8,3.4,.3]];
   var tr=spots.map(function(s){return[s[0],groundH(s[0],s[1])-.13,s[1],s[2],.56,1];});
   quatInstanced(data,{Wood:M.rusticWood,Green:mossMat,DarkGreen:bushMat,
    Mushroom_Top:mushroomMat,Mushroom_Bottom:creamMat},tr);
  }).catch(function(e){console.warn('quat log',e);});
  load('quat-stump.json').then(function(data){
-  var spots=[[-7.6,-7.8,.4],[12.2,-5.4,1.9],[-12.8,4.6,2.6],[3.8,12.2,.9],[-15.5,-6.5,1.4],[16.5,6.8,2.1]];
+  var spots=[[-7.6,-7.8,.4],[12.2,-5.4,1.9],[-12.8,4.6,2.6],[3.0,10.6,.9],[-15.5,-6.5,1.4],[16.5,6.8,2.1]];
   var tr=spots.map(function(s){return[s[0],groundH(s[0],s[1])-.03,s[1],s[2],.95,1];});
   quatInstanced(data,{Wood:M.rusticWood,Green:mossMat},tr);
  }).catch(function(e){console.warn('quat stump',e);});
@@ -3235,9 +3323,9 @@ var KENNEY={box:null};
   dockCrateMeshes.forEach(function(m){m.visible=false;});
   var g=new THREE.Group();var gy=groundH(13.2,9.6);
   g.position.set(13.2,gy,9.6);g.rotation.y=-.72;
-  [[-1.9,-.9,.2,1.25],[-1.1,-1.05,.55,1.05],[-1.55,-.1,.35,.9]].forEach(function(p){
+  [[-2.1,-1.15,.2,1.15,.92],[-1.28,-1.22,.55,1.0,.92],[-1.7,-1.18,.35,.9,1.66]].forEach(function(p){
    var crate=shadowed(new THREE.Mesh(KENNEY.box,M.rusticWood));
-   crate.scale.setScalar(p[3]);crate.position.set(p[0],.92,p[1]);crate.rotation.y=p[2];g.add(crate);});
+   crate.scale.setScalar(p[3]);crate.position.set(p[0],p[4],p[1]);crate.rotation.y=p[2];g.add(crate);});
   scene.add(g);
  }).catch(function(e){console.warn('kenney box',e);});
 })();
@@ -3320,6 +3408,13 @@ var SLOTS=[];
  });
 })();
 function slotUnlocked(slot){return !slot||!slot.terrace||terraceUnlocked(slot.terrace);}
+// three core slots sit exactly where the terrace stairs land; pieces
+// placed there were sliced by the treads, so they no longer accept pieces
+// (ids unchanged: older saves keep whatever they already have there)
+function slotBlocked(slot){
+ return !!slot&&!slot.terrace&&
+  ((slot.x===1.5&&slot.z===12)||(slot.x===7.5&&slot.z===-12)||
+   (slot.x===-13.5&&slot.z===3));}
 function slotById(id){for(var i=0;i<SLOTS.length;i++)if(SLOTS[i].id===id)return SLOTS[i];return null;}
 // pieces on a terrace deck stand on the plank top, not sunk into it
 function slotBaseY(slot){return slot.h+(slot.terrace?.09:0);}
@@ -3339,14 +3434,14 @@ function makePlacedMesh(type,seed,slot,rot){
   valveWheel(g,.5,.62,1.02,.13,M.brass,.5,.4);
   strut(g,.45,.36,1.05,.48,.56,1.02,.03,M.copper);
   // weather vane and a small lamp on footed poles braced to the funnel
-  strut(g,.98,-.08,0,.98,2.95,0,.03,M.steelDark);
+  strut(g,.98,-.16,0,.98,2.95,0,.03,M.steelDark);
   strut(g,.98,2.24,0,.9,2.18,0,.024,M.steelDark);
-  var vaneFoot=cyl(.11,.14,.16,M.concrete,10);vaneFoot.position.set(.98,.02,0);g.add(vaneFoot);
+  var vaneFoot=cyl(.11,.14,.2,M.concrete,10);vaneFoot.position.set(.98,-.02,0);g.add(vaneFoot);
   var vane=rbox(.52,.2,.035,M.copperSheet,.02);vane.position.set(1.16,2.86,0);g.add(vane);
   var vaneTail=rbox(.2,.3,.035,M.brass,.02);vaneTail.position.set(.82,2.86,0);g.add(vaneTail);
-  strut(g,-.98,-.08,0,-.98,2.55,0,.03,M.steelDark);
+  strut(g,-.98,-.16,0,-.98,2.55,0,.03,M.steelDark);
   strut(g,-.98,2.24,0,-.9,2.18,0,.024,M.steelDark);
-  var lampFoot=cyl(.11,.14,.16,M.concrete,10);lampFoot.position.set(-.98,.02,0);g.add(lampFoot);
+  var lampFoot=cyl(.11,.14,.2,M.concrete,10);lampFoot.position.set(-.98,-.02,0);g.add(lampFoot);
   lampHead(g,-.98,2.62,0,.75);
   return mergeStatic(g);
  }
@@ -3393,7 +3488,7 @@ function makePlacedMesh(type,seed,slot,rot){
  instanced(g3,unitBoxGeo(),M.plate,bearings);
  instanced(g3,unitBoxGeo(),M.steelDark,cross);
  [[-.48,-1.2],[.48,-1.2],[-.48,1.2],[.48,1.2]].forEach(function(p){
-  var legBot=-.08;
+  var legBot=-.15;
   if(slot&&!slot.terrace){
    var cs=Math.cos(rot||0),sn=Math.sin(rot||0);
    legBot=groundH(slot.x+p[0]*cs+p[1]*sn,slot.z-p[0]*sn+p[1]*cs)-slot.h-.14;}
@@ -3409,7 +3504,7 @@ function makePlacedMesh(type,seed,slot,rot){
  strut(g3,.48,.3,-1.2,.48,.3,1.2,.03,M.woodDark);
  var mount=rbox(.72,.07,.66,M.plate,.02);mount.position.set(.8,.54,0);g3.add(mount);
  [[.58,-.26],[1.04,-.26],[.58,.26],[1.04,.26]].forEach(function(p){
-  strut(g3,p[0],-.06,p[1],p[0],.52,p[1],.035,M.steelDark);});
+  strut(g3,p[0],-.15,p[1],p[0],.52,p[1],.035,M.steelDark);});
  motorUnit(g3,.86,.58,0,.85,Math.PI);
  pipeF(g3,[[.86,.94,0],[.6,.9,0]],.038,M.steelDark);
  return mergeStatic(g3);
@@ -3459,16 +3554,33 @@ function rebuildPlaced(){
    if(terr){
     var ax=terr.anchor[0],az=terr.anchor[1],y1=groundH(ax,az)+.85;
     var pts=[];
-    for(var pi=0;pi<=10;pi++){
-     var f=pi/10,px=lerp(sx,ax,f),pz=lerp(sz,az,f);
+    for(var pi=0;pi<=16;pi++){
+     var f=pi/16,px=lerp(sx,ax,f),pz=lerp(sz,az,f);
      var deck=terraceAt(px,pz,0);
      var baseY=deck?deck.y+.09:groundH(px,pz);
      var py=Math.max(lerp(sy,y1,f),baseY+.42);
-     if(pi===0)py=sy;if(pi===10)py=y1;
+     if(pi>0&&pi<16){
+      // hop over anything in the way instead of phasing through it:
+      // neighbouring pieces, terrace fences, back-edge manifolds
+      placedList().forEach(function(q){
+       if(q.id===p.id)return;
+       var qs=slotById(q.slot);if(!qs)return;
+       if(Math.hypot(px-qs.x,pz-qs.z)<1.45)
+        py=Math.max(py,slotBaseY(qs)+2.55);});
+      TERRACES.forEach(function(tt){
+       var inX=px>tt.x0-.8&&px<tt.x1+.8,inZ=pz>tt.z0-.8&&pz<tt.z1+.8;
+       var coreX=px>tt.x0+.8&&px<tt.x1-.8,coreZ=pz>tt.z0+.8&&pz<tt.z1-.8;
+       if(inX&&inZ&&!(coreX&&coreZ))py=Math.max(py,tt.y+1.25);
+       var manSeg=tt.face==='east'?[-23.58,-6.5,-23.58,5.5]:
+        (tt.face==='south'?[-12.5,-20.68,12.5,-20.68]:[-1,19.68,13.5,19.68]);
+       if(distToSeg(px,pz,manSeg[0],manSeg[1],manSeg[2],manSeg[3])<.55)
+        py=Math.max(py,tt.y+.9);});
+     }
+     if(pi===0)py=sy;if(pi===16)py=y1;
      pts.push([px,py,pz]);
     }
     feed.add(pipe(pts,.055,M.copper));
-    [2,4,6,8].forEach(function(pi2){
+    [3,6,10,13].forEach(function(pi2){
      var pt=pts[pi2],deck2=terraceAt(pt[0],pt[2],0);
      var footY=(deck2?deck2.y+.09:groundH(pt[0],pt[2]))-.15;
      if(pt[1]-footY>.5){
@@ -3479,7 +3591,14 @@ function rebuildPlaced(){
    }else{
     var dirx=sx-slot.x,dirz=sz-slot.z,dl=Math.hypot(dirx,dirz)||1;
     var ex=sx+dirx/dl*.8,ez=sz+dirz/dl*.8,ey=groundH(ex,ez);
-    feed.add(pipe([[sx,sy,sz],[(sx+ex)/2,Math.max(sy,ey+.3),(sz+ez)/2],
+    var midY=Math.max(sy,ey+.3);
+    placedList().forEach(function(q){
+     if(q.id===p.id)return;
+     var qs=slotById(q.slot);if(!qs)return;
+     if(Math.hypot((sx+ex)/2-qs.x,(sz+ez)/2-qs.z)<1.45||
+        Math.hypot(ex-qs.x,ez-qs.z)<1.45)
+      midY=Math.max(midY,slotBaseY(qs)+2.55);});
+    feed.add(pipe([[sx,sy,sz],[(sx+ex)/2,midY,(sz+ez)/2],
      [ex,ey-.14,ez]],.055,M.copper));
     var jbox=rbox(.38,.28,.38,M.plate,.04);
     jbox.position.set(ex,ey+.06,ez);feed.add(jbox);
@@ -3500,7 +3619,11 @@ var slotMarkers=null;
  slotMarkers=new THREE.InstancedMesh(geo,mat,SLOTS.length);
  var d=new THREE.Object3D();
  SLOTS.forEach(function(s,i){
-  d.position.set(s.x,s.h+.09,s.z);d.rotation.set(0,0,0);d.scale.set(1,1,1);
+  var my=s.h+.09;
+  if(!s.terrace)for(var ma=0;ma<8;ma++)
+   my=Math.max(my,groundH(s.x+Math.cos(ma*Math.PI/4)*1.08,
+    s.z+Math.sin(ma*Math.PI/4)*1.08)+.07);
+  d.position.set(s.x,my,s.z);d.rotation.set(0,0,0);d.scale.set(1,1,1);
   d.updateMatrix();slotMarkers.setMatrixAt(i,d.matrix);
   slotMarkers.setColorAt(i,new THREE.Color(0x9fd0a8));
  });
@@ -3513,7 +3636,7 @@ function updateSlotMarkers(){
  var free=new THREE.Color(0x9fd0a8),taken=new THREE.Color(0xd98a5b),
      locked=new THREE.Color(0x8a6a4a),newFree=new THREE.Color(0xffd9a0);
  SLOTS.forEach(function(s,i){
-  var col=slotOccupant(s.id,-1)?taken:(!slotUnlocked(s)?locked:(s.terrace?newFree:free));
+  var col=slotOccupant(s.id,-1)?taken:((!slotUnlocked(s)||slotBlocked(s))?locked:(s.terrace?newFree:free));
   slotMarkers.setColorAt(i,col);});
  if(slotMarkers.instanceColor)slotMarkers.instanceColor.needsUpdate=true;
 }
@@ -3569,7 +3692,14 @@ function routePoints(){
   var endB=b.center.clone().add(dir.clone().multiplyScalar(1.25));
   var flip=prev.distanceTo(endA)+endB.distanceTo(nextPt)>
            prev.distanceTo(endB)+endA.distanceTo(nextPt);
-  pts.push(flip?endB:endA);pts.push(b.center.clone());pts.push(flip?endA:endB);
+  var inEnd=flip?endB:endA,outEnd=flip?endA:endB;
+  var inDir=inEnd.clone().sub(b.center).normalize();
+  var outDir=outEnd.clone().sub(b.center).normalize();
+  // approach points beyond the bed ends: the barrel lines up with the
+  // segment instead of slicing diagonally through its rails
+  pts.push(inEnd.clone().add(inDir.multiplyScalar(.75)));
+  pts.push(inEnd);pts.push(b.center.clone());pts.push(outEnd);
+  pts.push(outEnd.clone().add(outDir.multiplyScalar(.75)));
   prev=pts[pts.length-1];
  });
  pts.push(dock);
@@ -3752,12 +3882,15 @@ function updateGhost(e){
  ghost.position.set(slot.x,slotBaseY(slot),slot.z);ghost.rotation.y=ghostRot;
  var occupied=!!slotOccupant(slot.id,movingId);
  var locked=!slotUnlocked(slot);
+ var blocked=slotBlocked(slot);
  var cost=PIECE_TYPES[buildTool]?pieceCost(buildTool,slot):0;
  var afford=movingId>=0||S.money>=cost;
- ghostValid=!occupied&&afford&&!locked;
+ ghostValid=!occupied&&afford&&!locked&&!blocked;
  ghostMat.color.set(ghostValid?0x8fe3a8:0xe37a6a);
  var terr=slotTerrace(slot);
- if(locked&&terr){
+ if(blocked){
+  buildHint('That slot is where the terrace stairs land. Pick a clear slot.');
+ }else if(locked&&terr){
   var check=canOpenTerrace(terr);
   buildHint(terr.name+' is still uncleared. '+(check.ok?
    'Open it for $'+terr.cost+' with the button below.':check.why));
@@ -3773,7 +3906,7 @@ function updateGhost(e){
 var nextPieceId=1;
 function placePiece(type,slot,rot,free){
  var cost=free?0:pieceCost(type,slot);
- if(!slotUnlocked(slot))return null;
+ if(!slotUnlocked(slot)||slotBlocked(slot))return null;
  if(!free&&(S.money<cost||placedCount(type)>=PIECE_TYPES[type].cap||placedList().length>=PLACED_CAP))return null;
  if(slotOccupant(slot.id,-1))return null;
  if(!free)S.money-=cost;
@@ -3823,7 +3956,9 @@ function handleBuildClick(e){
  if(placed){
   playBuildSound();
   pulseAt(ghostSlot.x,ghostSlot.h,ghostSlot.z,1.9);
-  var placedMesh=dyn.placed.children[dyn.placed.children.length-1];
+  var placedMesh=null;
+  dyn.placed.children.forEach(function(c){
+   if(c.userData&&c.userData.pid===placed.id)placedMesh=c;});
   settleIn(placedMesh);
   var terr=slotTerrace(ghostSlot);
   var where=terr?terr.short:
@@ -4431,7 +4566,7 @@ function showPanel(html){var c=$('credits');c.innerHTML=html;c.style.display='bl
 $('creditsBtn').addEventListener('click',function(){
  var c=$('credits');
  if(c.style.display==='block'){c.style.display='none';return;}
- showPanel('<h2>RAINWORKS · BUILD R11</h2>'+
+ showPanel('<h2>RAINWORKS · BUILD R12</h2>'+
  '<p>A calm rainwater factory. Collectors catch the rain, reservoirs store it, the filter raises its grade, '+
  'the bottler seals 20 L barrels and the belt carries them to the dock. Deliver 2,000 L to refill the town reservoir. '+
  'Press Build (or B) to place collectors, storage bins and belt segments on the terrace slots; barrels route through '+
@@ -4544,6 +4679,16 @@ $('creditsBtn').addEventListener('click',function(){
  'ground, feed pipes run on posts from stub to a valved anchor manifold, every foot is levelled to '+
  'the terrain under it, and the cabin gutter finally feeds a rain barrel. Gameplay, economy, '+
  'atmosphere and the glass HUD are untouched.</p>'+
+ '<p><b>R12, phasing</b>: a second audit, this time for things passing through other things. '+
+ 'The collector manifold sliced through every reservoir shell and the filter inlet crossed the '+
+ 'fourth tank; collector outlets ran straight through the build slots below them; barrels passed '+
+ 'through the bottler frame post and its guide arms; terrace crates and drums sat on build slots, '+
+ 'the stairs landed on three of them, and the west feed anchor stood inside the cabin. Sight '+
+ 'glasses sat half-sunk in tank walls, the cabin gutter was buried in the porch roof, truck wheel '+
+ 'arches ringed through the ground, and wild ferns and boulders spawned inside the machines. '+
+ 'Now wall penetrations wear bolted collars, outlets jog between slots, the barrel path is clear '+
+ 'end to end, dressing keeps off the slots, feed pipes hop over neighbours and fences, and '+
+ 'scatter keeps out of the works. Gameplay, economy, atmosphere and the glass HUD are untouched.</p>'+
  '<p>Keys: drag to orbit, scroll to zoom, B build, R rotate piece, Esc cancel, M mute, G dev panel, H hide HUD.</p>'+
  '<button class="tbtn" onclick="document.getElementById(\'credits\').style.display=\'none\'">Close</button>');
 });
